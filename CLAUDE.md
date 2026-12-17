@@ -174,8 +174,10 @@ content is REAL, sourced from naramcharan.me.
 ## Motion system (2026-12, user request: "make the animation more", anime.js, inspired by animejs.com)
 Supersedes the "calm motion" / CSS card reveal notes further down. One signature move per
 section, so don't reuse one section's move in another:
-- **Hero** (`reactor3d/Specs.tsx`, `IntroDashboard.choreograph`): opens on Stark-style smart
-  glasses. They unfold above the name; through the lenses (and only there) you see a blueprint
+- **Hero** (`reactor3d/Specs.tsx`, `IntroDashboard.choreograph`): opens on the E.D.I.T.H.
+  glasses. Modelled on how they look on screen (the user asked for this specifically): soft-square
+  blue lenses, chunky even black rims, thin straight bar just above them, wire arms with teardrop
+  tips, gold nose pads. Not aviators, no light strips. They unfold above the name; through the lenses (and only there) you see a blueprint
   of the reactor; on scroll they turn round and you fly through a lens, then the parts lock
   onto the blueprint. Replaced a tick dial + dot waves (2026-12) that the user found too close
   to animejs.com: don't bring those back to the hero. The user's own early hero (2026-07) also

@@ -10,7 +10,10 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { glow, screw } from "./parts";
 
 /**
- * The opening shot: smart glasses in the spirit of Tony Stark's.
+ * The opening shot: E.D.I.T.H., the glasses Tony Stark leaves to Peter Parker.
+ * Modelled on how they look on screen: soft-square blue lenses in chunky black
+ * rims, a thin straight bar floating above, wire arms with teardrop tips and
+ * gold nose pads. The display is drawn for this site, not taken from the film.
  *
  *   load    · they rise and unfold above the name, and the lenses switch on
  *   rest    · through the lenses you can see what isn't there without them: a
@@ -22,11 +25,12 @@ import { glow, screw } from "./parts";
  * Built in code; no model file.
  */
 
-const CX = 0.94; // lens centre, from the bridge
-const BEND = 0.055; // how far the front wraps round the face
-const WIDTH = 3.75; // across both hinges
-const ARM = 2.45;
-const HINGE = { x: 1.76, y: 0.3, z: -0.2 };
+const CX = 0.9; // lens centre, from the bridge
+const BEND = 0.05; // how far the front wraps round the face
+const WIDTH = 3.5; // across both hinges
+const ARM = 2.5;
+const RIM = 0.1;
+const HINGE = { x: 1.735, y: 0.25, z: -0.2 };
 
 const win = (p: number, a: number, b: number) => Math.min(1, Math.max(0, (p - a) / (b - a)));
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -43,24 +47,25 @@ export type LensView = {
 
 /* ── geometry ─────────────────────────────────────────────────────── */
 
-/** Right lens outline: flat brow, deep outer corner, cut away for the nose. */
+/** Right lens outline: a soft square, a touch narrower at the bottom. */
 const OUTLINE = new THREE.CatmullRomCurve3(
   [
-    [-0.57, 0.46], [-0.1, 0.53], [0.4, 0.52], [0.67, 0.42], [0.73, 0.14], [0.62, -0.24],
-    [0.36, -0.52], [0.0, -0.6], [-0.33, -0.5], [-0.55, -0.22], [-0.66, 0.12], [-0.67, 0.34],
+    [-0.5, 0.515], [0.02, 0.55], [0.5, 0.54], [0.622, 0.485], [0.665, 0.36], [0.658, 0.02], [0.606, -0.34],
+    [0.555, -0.47], [0.43, -0.54], [0.04, -0.565], [-0.33, -0.545], [-0.46, -0.49], [-0.535, -0.37],
+    [-0.61, 0.0], [-0.645, 0.33], [-0.612, 0.46],
   ].map(([x, y]) => new THREE.Vector3(x, y, 0)),
   true,
   "centripetal",
-).getSpacedPoints(144).slice(0, -1);
+).getSpacedPoints(176).slice(0, -1);
 
-/** Outline pushed outward by an amount that can vary with height. */
-const offset = (by: (y: number) => number) =>
+/** Outline pushed outward (or in, when negative). */
+const offset = (by: number) =>
   OUTLINE.map((p, i) => {
     const a = OUTLINE[(i + OUTLINE.length - 1) % OUTLINE.length];
     const b = OUTLINE[(i + 1) % OUTLINE.length];
     const n = new THREE.Vector2(b.y - a.y, a.x - b.x).normalize();
     const out = Math.sign(n.x * p.x + n.y * p.y) || 1;
-    return new THREE.Vector2(p.x + n.x * out * by(p.y), p.y + n.y * out * by(p.y));
+    return new THREE.Vector2(p.x + n.x * out * by, p.y + n.y * out * by);
   });
 
 /** Wrap a flat part round the face, turning its normals with it. */
@@ -81,8 +86,6 @@ function wrap(geo: THREE.BufferGeometry) {
 const SIDES = [-1, 1] as const;
 const mirror = (points: THREE.Vector2[], side: number) =>
   side > 0 ? points : points.map((p) => new THREE.Vector2(-p.x, p.y)).reverse();
-/** 0 at the cheek, 1 at the brow. */
-const brow = (y: number) => THREE.MathUtils.smoothstep(y, 0.15, 0.5);
 
 /**
  * A soft-cornered bar swept through a list of cross-sections (a centre and two
@@ -122,30 +125,27 @@ function sweep(sections: { at: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3
 }
 
 function rim(side: number) {
-  const inner = mirror(offset(() => -0.016), side);
-  const outer = mirror(offset((y) => 0.045 + 0.065 * brow(y)), side);
+  const inner = mirror(offset(-0.016), side);
+  const outer = mirror(offset(RIM), side);
   return wrap(
     sweep(
       inner.map((a, i) => ({
         at: new THREE.Vector3(side * CX + (a.x + outer[i].x) / 2, (a.y + outer[i].y) / 2, 0),
         u: new THREE.Vector3((outer[i].x - a.x) / 2, (outer[i].y - a.y) / 2, 0),
-        v: new THREE.Vector3(0, 0, 0.056),
+        v: new THREE.Vector3(0, 0, 0.075),
       })),
       true,
     ),
   );
 }
 
-/** A thin light line set into the brow. */
-function browLight(side: number) {
-  const line = offset((y) => 0.04 + 0.02 * brow(y))
-    .filter((p) => p.y > 0.4)
-    .sort((a, b) => a.x - b.x)
-    .map((p) => new THREE.Vector3(side * (CX + p.x), p.y, 0.054 - BEND * (CX + p.x) ** 2));
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 80, 0.0065, 8);
+/** The edge of the glass, which lights when the display is on. */
+function edgeLight(side: number) {
+  const line = offset(-0.02).map((p) => new THREE.Vector3(side * (CX + p.x), p.y, 0.02 - BEND * (CX + p.x) ** 2));
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line, true), 240, 0.0055, 8, true);
 }
 
-/** Gently domed lens, amber at the brow to teal below. UVs are flat-on, for the readout. */
+/** Gently domed lens, deep blue at the top fading to clear sky. UVs are flat-on, for the readout. */
 function lens(side: number) {
   const RINGS = 14;
   const edge = mirror(OUTLINE.map((p) => new THREE.Vector2(p.x, p.y)), side);
@@ -154,8 +154,8 @@ function lens(side: number) {
   const uv: number[] = [];
   const color: number[] = [];
   const index: number[] = [];
-  const top = new THREE.Color("#b8761c");
-  const low = new THREE.Color("#0d4a58");
+  const top = new THREE.Color("#2a4bb8");
+  const low = new THREE.Color("#62b4e6");
   const c = new THREE.Color();
   for (let r = 0; r <= RINGS; r++) {
     const k = r / RINGS;
@@ -182,17 +182,22 @@ function lens(side: number) {
 const tube = (points: [number, number, number][], radius: number) =>
   new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), 40, radius, 16);
 
-/** Arm: deep at the hinge, slim, then down behind the ear to a rounded tip. */
+/** Wire arm: slightly flattened at the hinge, then a long curve to a teardrop tip. */
 function arm() {
-  const STEPS = 72;
-  const path = (t: number) => new THREE.Vector3(0, -0.36 * Math.max(0, (t - 0.62) / 0.38) ** 2, -t * ARM);
+  const STEPS = 96;
+  const path = (t: number) => new THREE.Vector3(0, -0.44 * Math.max(0, (t - 0.6) / 0.4) ** 1.9, -t * ARM);
   return sweep(
     Array.from({ length: STEPS + 1 }, (_, i) => {
       const t = i / STEPS;
       const along = path(Math.min(1, t + 0.005)).sub(path(Math.max(0, t - 0.005))).normalize();
-      const tip = Math.sqrt(Math.max(0.0004, 1 - win(t, 0.965, 1) ** 2));
-      const tall = lerp(0.11, 0.05, smooth(win(t, 0, 0.6))) * tip;
-      return { at: path(t), u: new THREE.Vector3(0.027 * tip, 0, 0), v: new THREE.Vector3(0, -along.z, along.y).multiplyScalar(tall) };
+      const end = Math.sqrt(Math.max(0.0004, 1 - win(t, 0.97, 1) ** 2));
+      const drop = smooth(win(t, 0.84, 0.95));
+      const tall = (lerp(0.036, 0.02, smooth(win(t, 0.1, 0.34))) + 0.026 * drop) * end;
+      return {
+        at: path(t),
+        u: new THREE.Vector3((0.017 + 0.004 * drop) * end, 0, 0),
+        v: new THREE.Vector3(0, -along.z, along.y).multiplyScalar(tall),
+      };
     }),
     false,
   );
@@ -202,20 +207,25 @@ function buildSpecs() {
   const both = (make: (side: number) => THREE.BufferGeometry) => mergeGeometries(SIDES.map(make))!;
   return {
     rims: both(rim),
-    light: both(browLight),
+    edge: both(edgeLight),
     lens: { [-1]: lens(-1), [1]: lens(1) } as Record<number, THREE.BufferGeometry>,
-    bridge: mergeGeometries([
-      tube([[-0.4, 0.5, 0.0], [-0.2, 0.545, 0.025], [0, 0.555, 0.03], [0.2, 0.545, 0.025], [0.4, 0.5, 0.0]], 0.038),
-      tube([[-0.3, 0.17, 0.0], [-0.15, 0.255, 0.025], [0, 0.28, 0.035], [0.15, 0.255, 0.025], [0.3, 0.17, 0.0]], 0.031),
+    wire: mergeGeometries([
+      // The bar: straight, just clear of the rims, its ends sinking into them.
+      tube([[-0.98, 0.62, -0.03], [-0.9, 0.672, -0.02], [-0.78, 0.692, 0], [-0.4, 0.7, 0.03], [0, 0.702, 0.04], [0.4, 0.7, 0.03], [0.78, 0.692, 0], [0.9, 0.672, -0.02], [0.98, 0.62, -0.03]], 0.024),
+      // The bridge between the lenses
+      tube([[-0.22, 0.25, -0.01], [-0.12, 0.3, 0.02], [0, 0.315, 0.032], [0.12, 0.3, 0.02], [0.22, 0.25, -0.01]], 0.027),
+      ...SIDES.flatMap((s) => [
+        // End piece: out of the rim, round the corner, into the hinge
+        tube([[s * 1.6, HINGE.y, -0.13], [s * 1.69, HINGE.y, -0.12], [s * 1.73, HINGE.y, -0.15], [s * HINGE.x, HINGE.y, HINGE.z]], 0.027),
+        // Nose pad arms
+        tube([[s * 0.235, 0.06, -0.06], [s * 0.2, 0.05, -0.13], [s * 0.175, -0.04, -0.15], [s * 0.19, -0.12, -0.14]], 0.011),
+      ]),
     ])!,
-    nose: both((s) => new THREE.SphereGeometry(1, 24, 18).scale(0.045, 0.115, 0.03).rotateZ(s * 0.3).rotateY(s * 0.5).translate(s * 0.215, -0.16, -0.14)),
-    wires: both((s) => tube([[s * 0.29, -0.04, -0.03], [s * 0.25, -0.02, -0.09], [s * 0.225, -0.12, -0.12]], 0.011)),
-    hinge: both((s) => new RoundedBoxGeometry(0.17, 0.23, 0.13, 4, 0.03).translate(s * HINGE.x, HINGE.y, -0.12)),
-    barrels: both((s) => mergeGeometries([-0.07, 0, 0.07].map((y) => new THREE.CylinderGeometry(0.036, 0.036, 0.055, 24).translate(s * HINGE.x, HINGE.y + y, HINGE.z)))!),
-    screws: both((s) => screw(0.026).translate(s * HINGE.x, HINGE.y + 0.055, -0.05)),
-    camera: new THREE.TorusGeometry(0.026, 0.008, 12, 32).translate(HINGE.x, HINGE.y - 0.05, -0.052),
+    nose: both((s) => new THREE.SphereGeometry(1, 28, 20).scale(0.042, 0.1, 0.02).rotateZ(s * 0.22).rotateY(s * 0.75).translate(s * 0.18, -0.15, -0.14)),
+    barrels: both((s) => mergeGeometries([-0.045, 0, 0.045].map((y) => new THREE.CylinderGeometry(0.031, 0.031, 0.04, 28).translate(s * HINGE.x, HINGE.y + y, HINGE.z)))!),
+    screws: both((s) => screw(0.021).rotateX(-Math.PI / 2).translate(s * HINGE.x, HINGE.y + 0.07, HINGE.z)),
     arm: arm(),
-    armLight: new RoundedBoxGeometry(0.008, 0.012, 1.05, 2, 0.003),
+    armLight: new RoundedBoxGeometry(0.006, 0.009, 0.26, 2, 0.002),
   };
 }
 
@@ -242,33 +252,57 @@ function line(ctx: CanvasRenderingContext2D, points: [number, number][], close =
   ctx.stroke();
 }
 
-/** What each lens shows: the specs have found something, and it's behind them. */
+/** What each lens shows: the glasses have found something, and it's behind them. */
 const readout = (side: number) =>
-  sheet(768, 768, (ctx, font) => {
-    ctx.textAlign = "center";
-    ctx.lineWidth = 3;
-    if (side < 0) {
-      ctx.font = font(25);
-      ctx.fillText("TARGET", 384, 352);
-      ctx.font = font(50);
-      ctx.fillText("ARC REACTOR", 384, 412);
-      for (const [x, y, dx, dy] of [[150, 296, 1, 1], [618, 296, -1, 1], [150, 456, 1, -1], [618, 456, -1, -1]]) {
-        line(ctx, [[x + 34 * dx, y], [x, y], [x, y + 34 * dy]]);
-      }
-      return;
-    }
+  sheet(1024, 1024, (ctx, font) => {
     const arc = (r: number, from: number, to: number, w: number) => {
       ctx.lineWidth = w;
       ctx.beginPath();
-      ctx.arc(384, 384, r, from * Math.PI, to * Math.PI);
+      ctx.arc(512, 512, r, from * Math.PI, to * Math.PI);
       ctx.stroke();
     };
-    [0.08, 0.58, 1.08, 1.58].forEach((a) => arc(150, a, a + 0.34, 4));
-    arc(112, 0, 2, 1.5);
+    const radial = (r0: number, r1: number, n: number, w: number, skip: (i: number) => boolean) => {
+      ctx.lineWidth = w;
+      for (let i = 0; i < n; i++) {
+        if (skip(i)) continue;
+        const a = (i / n) * Math.PI * 2;
+        line(ctx, [[512 + Math.cos(a) * r0, 512 + Math.sin(a) * r0], [512 + Math.cos(a) * r1, 512 + Math.sin(a) * r1]]);
+      }
+    };
+    ctx.textAlign = "center";
+    ctx.translate(0, side < 0 ? -96 : -56); // clear of the blueprint showing through below
+    if (side < 0) {
+      // Panel with clipped corners, name on top, what it sees below.
+      ctx.lineWidth = 3;
+      line(ctx, [[232, 372], [262, 342], [400, 342]]);
+      line(ctx, [[624, 342], [762, 342], [792, 372], [792, 640], [762, 670], [262, 670], [232, 640], [232, 372]]);
+      ctx.font = font(34);
+      ctx.fillText("E.D.I.T.H.", 512, 354);
+      ctx.font = font(26);
+      ctx.fillText("TARGET", 512, 462);
+      ctx.font = font(62);
+      ctx.fillText("ARC REACTOR", 512, 532);
+      ctx.lineWidth = 9;
+      ctx.lineCap = "butt";
+      for (let i = 0; i < 24; i++) {
+        ctx.globalAlpha = i < 17 ? 1 : 0.28;
+        line(ctx, [[328 + i * 16, 586], [328 + i * 16, 608]]);
+      }
+      ctx.globalAlpha = 1;
+      return;
+    }
+    radial(212, 226, 60, 3, (i) => i % 15 < 3 || i % 15 > 12);
+    arc(196, 0.06, 0.44, 5);
+    arc(196, 0.56, 0.94, 5);
+    arc(196, 1.06, 1.44, 5);
+    arc(196, 1.56, 1.94, 5);
+    arc(150, 0, 2, 2);
+    arc(118, 1.1, 1.62, 12);
+    arc(118, 0.1, 0.36, 12);
     ctx.lineWidth = 3;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(ctx, [[384 + dx * 52, 384 + dy * 52], [384 + dx * 92, 384 + dy * 92]]);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(ctx, [[512 + dx * 30, 512 + dy * 30], [512 + dx * 84, 512 + dy * 84]]);
     ctx.beginPath();
-    ctx.arc(384, 384, 6, 0, 7);
+    ctx.arc(512, 512, 7, 0, 7);
     ctx.fill();
   });
 
@@ -380,7 +414,7 @@ export function Blueprint({ progress, view }: { progress: React.RefObject<number
             float ink = texture2D(uPlan, vUv).r;
             float r = length(vUv - 0.5) * 2.0;
             float sweep = smoothstep(0.1, 0.0, abs(r - fract(uTime * 0.16) * 1.3));
-            vec3 col = vec3(0.04, 0.62, 0.8) * ink * (0.75 + sweep * 2.2);
+            vec3 col = vec3(0.07, 0.58, 0.95) * ink * (0.75 + sweep * 2.2);
             gl_FragColor = vec4(col * max(seen * uFacing, uOpen) * uPower, 1.0);
           }`,
       }),
@@ -423,7 +457,7 @@ const readoutMaterial = (texture: THREE.Texture) =>
         float on = step(front, vUv.y);
         float scan = smoothstep(0.035, 0.0, abs(vUv.y - front)) * step(0.001, uBoot) * step(uBoot, 0.999);
         float ink = texture2D(uMap, vUv).r * on;
-        gl_FragColor = vec4(vec3(0.05, 0.75, 0.95) * (ink * 1.5 + scan * 1.6) * uPower, 1.0);
+        gl_FragColor = vec4(vec3(0.2, 0.68, 1.0) * (ink * 1.5 + scan * 1.6) * uPower, 1.0);
       }`,
   });
 
@@ -432,14 +466,14 @@ export default function Specs({ progress, view }: { progress: React.RefObject<nu
   const mat = useMemo(() => {
     const metal = (o: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ metalness: 1, ...o });
     return {
-      frame: metal({ color: "#3b454e", roughness: 0.26, clearcoat: 1, clearcoatRoughness: 0.12 }),
-      steel: metal({ color: "#b4c3cd", roughness: 0.2 }),
-      brass: metal({ color: "#ffb347", roughness: 0.28, emissive: "#7a4300", emissiveIntensity: 0.3 }),
-      pad: new THREE.MeshPhysicalMaterial({ color: "#9fb9c4", roughness: 0.35, transparent: true, opacity: 0.55, clearcoat: 1 }),
-      tint: new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }),
+      // Black acetate: no metal in it, all of its shape comes from the gloss.
+      rim: new THREE.MeshPhysicalMaterial({ color: "#12161c", metalness: 0, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.7 }),
+      wire: metal({ color: "#c9d3da", roughness: 0.22 }),
+      gold: metal({ color: "#f0b45a", roughness: 0.38, emissive: "#8a4d08", emissiveIntensity: 0.3 }),
+      tint: new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, emissive: "#12307c", emissiveIntensity: 0.25 }),
       // Reflections on their own layer, so clear glass can still mirror the studio lights.
-      coat: new THREE.MeshPhysicalMaterial({ color: "#8fa6b3", metalness: 1, roughness: 0.24, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
-      light: glow("#22d3ee", "#a8f4ff"),
+      coat: new THREE.MeshPhysicalMaterial({ color: "#7f9fe0", metalness: 1, roughness: 0.2, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+      light: glow("#3b9dff", "#a9dcff"),
       readout: { [-1]: readoutMaterial(readout(-1)), [1]: readoutMaterial(readout(1)) } as Record<number, THREE.ShaderMaterial>,
     };
   }, []);
@@ -482,7 +516,7 @@ export default function Specs({ progress, view }: { progress: React.RefObject<nu
     // Sized and placed by the screen, so the name below always has room.
     const restZ = 2.2;
     const high = 2 * (camera.position.z - restZ) * Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2));
-    const scale = Math.min(0.64 * high, (0.86 * high * size.width) / size.height) / WIDTH;
+    const scale = Math.min(0.57 * high, (0.84 * high * size.width) / size.height) / WIDTH;
 
     const turn = smooth(win(p, 0.03, 0.2));
     const through = win(p, 0.14, 0.34) ** 2;
@@ -510,9 +544,9 @@ export default function Specs({ progress, view }: { progress: React.RefObject<nu
 
     const near = win(camera.position.z - g.position.z, 0.15, 1.6);
     // From the wearer's side the glass is clear; the mirror coat faces the world.
-    mat.tint.opacity = lerp(0.34, 0.16, turn) * near;
-    mat.coat.opacity = lerp(0.5, 0.07, turn) * near;
-    mat.light.uniforms.uPower.value = 0.75 * e.boot;
+    mat.tint.opacity = lerp(0.32, 0.16, turn) * near;
+    mat.coat.opacity = lerp(0.4, 0.06, turn) * near;
+    mat.light.uniforms.uPower.value = 0.5 * e.boot;
     SIDES.forEach((side) => {
       const u = mat.readout[side].uniforms;
       u.uBoot.value = e.boot;
@@ -529,15 +563,12 @@ export default function Specs({ progress, view }: { progress: React.RefObject<nu
 
   return (
     <group ref={specs}>
-      <mesh geometry={geo.rims} material={mat.frame} />
-      <mesh geometry={geo.bridge} material={mat.steel} />
-      <mesh geometry={geo.light} material={mat.light} />
-      <mesh geometry={geo.hinge} material={mat.frame} />
-      <mesh geometry={geo.barrels} material={mat.steel} />
-      <mesh geometry={geo.screws} material={mat.brass} />
-      <mesh geometry={geo.camera} material={mat.brass} />
-      <mesh geometry={geo.wires} material={mat.steel} />
-      <mesh geometry={geo.nose} material={mat.pad} />
+      <mesh geometry={geo.rims} material={mat.rim} />
+      <mesh geometry={geo.wire} material={mat.wire} />
+      <mesh geometry={geo.barrels} material={mat.wire} />
+      <mesh geometry={geo.screws} material={mat.gold} />
+      <mesh geometry={geo.nose} material={mat.gold} />
+      <mesh geometry={geo.edge} material={mat.light} />
       {SIDES.map((side, i) => (
         <group key={side}>
           <mesh geometry={geo.lens[side]} material={mat.tint} renderOrder={4} />
@@ -548,10 +579,10 @@ export default function Specs({ progress, view }: { progress: React.RefObject<nu
               arms.current[i] = el;
             }}
             // Folded, one arm lies over the other.
-            position={[side * HINGE.x, HINGE.y, HINGE.z - (side < 0 ? 0.07 : 0)]}
+            position={[side * HINGE.x, HINGE.y, HINGE.z - (side < 0 ? 0.05 : 0)]}
           >
-            <mesh geometry={geo.arm} material={mat.frame} />
-            <mesh geometry={geo.armLight} material={mat.light} position={[side * 0.027, 0, -0.75]} />
+            <mesh geometry={geo.arm} material={mat.wire} />
+            <mesh geometry={geo.armLight} material={mat.light} position={[side * 0.017, 0, -0.3]} />
           </group>
         </group>
       ))}
