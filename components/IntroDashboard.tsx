@@ -5,13 +5,13 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { AnimatePresence, motion } from "framer-motion";
-import { animate } from "animejs";
+import { animate, createTimeline, random, scrambleText, stagger, steps } from "animejs";
 import { profile, projects } from "@/lib/content";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
-import { useRotate } from "@/lib/useDecode";
-import { EASE } from "@/lib/motion";
+import { useMotion, type Motion } from "@/lib/useMotion";
 import ArcReactorStatic from "./ArcReactorStatic";
+import DotGrid from "./DotGrid";
+import HeroDial from "./HeroDial";
 import HeroHud from "./HeroHud";
 
 /** The shimmer shown while three.js is still on the wire (and before we ask
@@ -103,12 +103,109 @@ const CODE_LINES = [
   "r2_score(y_val, y_pred)  # 0.9555",
 ];
 
+const within = (p: number, from: number, to: number) => Math.min(1, Math.max(0, (p - from) / (to - from)));
+
 /**
- * The hero — a scroll-scrubbed cinematic. A WebGL reactor (HeroCanvas) opens on
- * the EDITH glasses, then robotic arms assemble a 3D Mark XLII reactor; a GSAP
- * timeline (scrubbed on the same #top track) drives the DOM overlays in lockstep:
+ * The anime.js half of the hero (GSAP still scrubs the plain fades):
  *
- *   A (0–28%)  · glasses + "Welcome to the world" → fade out
+ *   load   · ticks fill the dial, letters slide in from alternate sides and
+ *            lock, like the plates of the suit
+ *   scroll · the dial winds down into the space where the reactor assembles,
+ *            then the name returns as loose letters that assemble the same way
+ */
+function choreograph(m: Motion) {
+  const { root } = m;
+  const one = (selector: string) => root.querySelector<HTMLElement>(selector);
+  const name = one("[data-boot=name]");
+  const heading = one(".ia-name > span");
+  const frame = one(".hd-frame");
+  const dots = one(".hd-dots");
+  const spec = one("[data-specialty]");
+  if (!name || !heading || !frame || !dots || !spec) return;
+
+  /* ── load ── */
+  const letters = m.split(name, { chars: true });
+  const arcs = m.draw(m.all<SVGElement>(".hd-arc"));
+  m.scramble(one("[data-boot=hello]"), { chars: "a-z", override: "", revealRate: 28 });
+  m.entrance((tl) => {
+    tl.add(m.all<SVGElement>(".hd-tick"), { opacity: [0, 1], translateY: [-18, 0], duration: 500, delay: stagger(8) }, 0)
+      .add(arcs, { draw: ["0 0", "0 1"], duration: 1100, ease: "inOutQuart", delay: stagger(120) }, 150)
+      .add(
+        letters.chars,
+        {
+          opacity: [0, 1],
+          y: { from: (_: unknown, i?: number) => (i! % 2 ? "-0.9em" : "0.9em"), to: "0em" },
+          duration: 950,
+          delay: stagger(45, { from: "center" }),
+        },
+        250,
+      )
+      .add(m.all("[data-boot=role]"), { clipPath: ["inset(0% 50% 0% 50%)", "inset(0% 0% 0% 0%)"], duration: 900 }, 750)
+      .add(m.all("[data-boot=chip]"), { opacity: [0, 1], scale: [0.6, 1], ease: "outBack(1.8)", duration: 550, delay: stagger(90) }, 950)
+      .add(m.all("[data-boot=cta]"), { opacity: [0, 1], y: [14, 0] }, 1050);
+  }, letters.join);
+
+  // Second hand: five ticks a second.
+  m.whileVisible(frame, () => [
+    animate(m.all<SVGElement>(".hd-hand"), { rotate: [0, 360], duration: 24000, ease: steps(120), loop: true }),
+  ]);
+
+  /* ── scroll ── */
+  const close = createTimeline({ autoplay: false, defaults: { ease: "linear" } })
+    // Lands on the 3D reactor's rim (its size and centre), then hands over.
+    .add(m.all<SVGElement>(".hd-dial"), { scale: [1, 0.82], translateY: ["0%", "-6%"], rotate: [0, 150], duration: 1000, ease: "inOutQuad" }, 0)
+    .add([frame, dots], { opacity: [1, 0], duration: 350 }, 650)
+    .init();
+
+  const loose = m.split(heading, { chars: true });
+  const assemble = createTimeline({ autoplay: false })
+    .add(loose.chars, {
+      opacity: [0, 1],
+      x: { from: () => random(-280, 280), to: 0 },
+      y: { from: () => random(-220, 120), to: 0 },
+      rotate: { from: () => random(-140, 140), to: 0 },
+      scale: { from: () => random(0.4, 1.9, 2), to: 1 },
+      duration: 700,
+      delay: stagger([0, 420], { from: "random" }),
+      ease: "outQuart",
+    })
+    .init();
+  m.cleanup(() => {
+    close.revert();
+    assemble.revert();
+  });
+
+  m.scrub(root, { start: "top top", end: "bottom bottom", smooth: 0.3 }, (p) => {
+    const closed = within(p, 0.1, 0.52);
+    close.seek(closed * close.duration);
+    frame.style.visibility = dots.style.visibility = closed === 1 ? "hidden" : "visible";
+    assemble.seek(within(p, 0.6, 0.82) * assemble.duration);
+  });
+
+  /* ── the specialty line decodes from one word to the next ── */
+  m.whileVisible(spec, () => {
+    const tl = createTimeline({ loop: true });
+    SPECIALTIES.forEach((_, i) => {
+      const text = SPECIALTIES[(i + 1) % SPECIALTIES.length];
+      tl.add(spec, { textContent: scrambleText({ text, chars: "a-z", cursor: "▒█", override: false }) }, 1800 + i * 2600);
+    });
+    return [
+      {
+        revert: () => {
+          tl.cancel();
+          spec.textContent = SPECIALTIES[0];
+        },
+      },
+    ];
+  });
+}
+
+/**
+ * The hero — a scroll-scrubbed cinematic. A WebGL reactor (HeroCanvas)
+ * assembles while a GSAP timeline (scrubbed on the same #top track) drives the
+ * DOM overlays in lockstep:
+ *
+ *   A (0–28%)  · identity inside the dial → fade out
  *   B (28–74%) · the 3D assembly (owned by the canvas) + code streams
  *   C (74–100%)· identity in, quote "types" on, HUD panels stagger in
  *
@@ -148,7 +245,7 @@ export default function IntroDashboard() {
     return cleanup;
   }, [reduced]);
   const trackRef = useRef<HTMLElement>(null);
-  const specialty = useRotate(SPECIALTIES);
+  useMotion(trackRef, choreograph);
 
   useLayoutEffect(() => {
     const track = trackRef.current;
@@ -171,7 +268,6 @@ export default function IntroDashboard() {
           0.31
         )
         .to(".ia-code", { autoAlpha: 0, duration: 0.08 }, 0.58)
-        .from(".ia-name", { autoAlpha: 0, y: 28, duration: 0.09 }, 0.66)
         .from(".ia-spec", { autoAlpha: 0, y: 14, duration: 0.06 }, 0.76)
         .fromTo(".ia-quote", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.1, ease: "none" }, 0.8)
         // caret exists only while the quote "types" — hidden at rest and after
@@ -226,7 +322,17 @@ export default function IntroDashboard() {
           </div>
         )}
 
-        <div className="hud-grid pointer-events-none absolute inset-0 z-0 opacity-30" />
+        {/* Waves leave from the dial's rim, so the name stays on calm ground. */}
+        {reduced ? (
+          <div className="hud-grid pointer-events-none absolute inset-0 z-0 opacity-30" />
+        ) : (
+          <>
+            <div className="hd-dots pointer-events-none absolute inset-0 z-0">
+              <DotGrid emit={0.36} />
+            </div>
+            <HeroDial />
+          </>
+        )}
 
         {/* Segment A — at-rest identity: name + role at headline scale, no scroll needed */}
         {!reduced && (
@@ -234,69 +340,51 @@ export default function IntroDashboard() {
             // Centred in the viewport, over the faint at-rest reactor.
             className="ia-welcome pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-6"
           >
-            {/* Inner wrapper: parallax + boot-in stagger live here, so GSAP
-                keeps sole ownership of .ia-welcome's own transform/opacity. */}
+            {/* The load sequence animates [data-boot] children, so GSAP keeps
+                sole ownership of .ia-welcome's own transform/opacity. */}
             <div
               aria-hidden
               className="hero-aura absolute left-1/2 top-1/2 h-[520px] w-[min(92vw,820px)] -translate-x-1/2 -translate-y-1/2"
             />
-            <motion.div
+            <div
               className="par-layer relative flex flex-col items-center gap-2.5 text-center"
               style={{ "--par-m": 6 } as React.CSSProperties}
-              initial="boot"
-              animate="on"
-              variants={{
-                boot: {},
-                on: { transition: { staggerChildren: 0.16, delayChildren: 0.25 } },
-              }}
             >
-              <motion.p
-                variants={{ boot: { opacity: 0, y: 12 }, on: { opacity: 1, y: 0, transition: { duration: 0.7, ease: EASE } } }}
-                className="text-sm tracking-wide text-cyan/90 sm:text-base"
-              >
+              <p data-boot="hello" className="text-sm tracking-wide text-cyan/90 sm:text-base">
                 Welcome to the world,
-              </motion.p>
-              <motion.p
-                variants={{ boot: { opacity: 0, y: 14 }, on: { opacity: 1, y: 0, transition: { duration: 0.7, ease: EASE } } }}
+              </p>
+              <p
+                data-boot="name"
                 // font-display: this is a <p>, so without it the name renders in
                 // Sora here but Space Grotesk in segment C — one hero, one name,
                 // two typefaces.
                 className="font-display text-balance text-5xl font-semibold tracking-tight text-hero-gradient sm:text-6xl lg:text-7xl"
               >
                 {profile.name}
-              </motion.p>
-              <motion.p
-                variants={{ boot: { opacity: 0, y: 10 }, on: { opacity: 1, y: 0, transition: { duration: 0.7, ease: EASE } } }}
-                className="text-sm tracking-wide text-text sm:text-base"
-              >
+              </p>
+              <p data-boot="role" className="text-sm tracking-wide text-text sm:text-base">
                 ML ENGINEER · 3RD-YEAR CS ·{" "}
                 <span className="whitespace-nowrap text-gold">OPEN TO INTERNSHIPS</span>
-              </motion.p>
+              </p>
               {/* Proof, at rest. These numbers used to sit three viewport
                   scrolls away behind the assembly; LET'S DIVE IN moved into
                   the scroll-hint stack so the two can't collide. */}
-              <motion.ul
-                variants={{ boot: { opacity: 0, y: 8 }, on: { opacity: 1, y: 0, transition: { duration: 0.85, ease: EASE } } }}
-                className="mono mt-2 flex flex-wrap items-center justify-center gap-2 text-[10px] tracking-[0.14em] sm:text-[11px]"
-              >
+              <ul className="mono mt-2 flex flex-wrap items-center justify-center gap-2 text-[10px] tracking-[0.14em] sm:text-[11px]">
                 {/* Counted, not typed — this line read "5 SHIPPED" for a while
                     after the project list changed underneath it. */}
-                <li className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
+                <li data-boot="chip" className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
                   <Tick to={BUILT_COUNT} delay={1100} /> PROJECTS BUILT
                 </li>
-                <li className="flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/[0.07] px-3 py-1 text-gold">
+                <li data-boot="chip" className="flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/[0.07] px-3 py-1 text-gold">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-gold" />
-                  <Tick to={DEPLOYED_COUNT} delay={1300} /> DEPLOYED LIVE
+                  <Tick to={DEPLOYED_COUNT} delay={1200} /> DEPLOYED LIVE
                 </li>
-                <li className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
-                  <Tick to={83} delay={1500} />% PNEUMONIA RECALL
+                <li data-boot="chip" className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
+                  <Tick to={83} delay={1300} />% PNEUMONIA RECALL
                 </li>
-              </motion.ul>
+              </ul>
               {/* Project access stays visible before the scroll sequence starts. */}
-              <motion.div
-                className="mt-5 flex flex-col items-center gap-4 sm:flex-row"
-                variants={{ boot: { opacity: 0, y: 8 }, on: { opacity: 1, y: 0, transition: { duration: 0.85, ease: EASE } } }}
-              >
+              <div data-boot="cta" className="mt-5 flex flex-col items-center gap-4 sm:flex-row">
                 <a href="#projects" className="pointer-events-auto inline-flex min-h-12 items-center rounded-md border border-cyan/50 bg-cyan/15 px-6 text-base font-medium text-cyan-bright">View Projects →</a>
                 <Link
                   href="/armor/"
@@ -306,8 +394,8 @@ export default function IntroDashboard() {
                   PROJECT AEGIS — WATCH THE FULL BUILD
                   <span className="transition-transform duration-300 group-hover:translate-x-0.5">→</span>
                 </Link>
-              </motion.div>
-            </motion.div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -341,18 +429,9 @@ export default function IntroDashboard() {
               <span className="text-gold">◢</span>
               <span>SPECIALIZING IN</span>
             </span>
-            <span className="relative inline-flex justify-center text-cyan sm:min-w-[13ch] sm:justify-start">
-              <AnimatePresence mode="wait">
-                <motion.span
-                  key={specialty}
-                  initial={reduced ? false : { opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduced ? undefined : { opacity: 0, y: -8 }}
-                  transition={{ duration: 0.3, ease: EASE }}
-                >
-                  {specialty}
-                </motion.span>
-              </AnimatePresence>
+            {/* As wide as the longest specialty, so the line never re-centres mid-decode. */}
+            <span data-specialty className="inline-block whitespace-nowrap text-center text-cyan sm:min-w-[22ch] sm:text-left">
+              {SPECIALTIES[0]}
             </span>
           </div>
           <p className="mt-3 max-w-md text-balance text-lg leading-relaxed text-text sm:text-xl">
@@ -396,7 +475,11 @@ export default function IntroDashboard() {
         </div>
 
         {/* Header + scroll hint (sits below the always-visible navbar) */}
-        <div className="pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2 mono text-[10px] tracking-[0.5em] text-cyan/70">
+        <div
+          className="pointer-events-none absolute left-1/2 top-[74px] z-20 -translate-x-1/2 whitespace-nowrap mono text-[10px] tracking-[0.5em] text-cyan/70"
+          // Gone before the reactor rises to park where this label sits.
+          style={{ opacity: "calc((0.84 - var(--p, 0)) * 12)" }}
+        >
           J.A.R.V.I.S // MARK XLII
         </div>
         {!reduced && (

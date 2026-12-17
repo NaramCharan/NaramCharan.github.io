@@ -1,7 +1,3 @@
-"use client";
-
-import { motion } from "framer-motion";
-import { EASE } from "@/lib/motion";
 import SectionHeading from "./SectionHeading";
 import MLTree from "./MLTree";
 
@@ -24,15 +20,7 @@ export default function HowIThink() {
         title="How I Think"
         subtitle="The whole field on one branch diagram — split by the question that decides your entire approach: is the data a table, or isn't it. Open any model to see what I built with it."
       />
-
-      <motion.div
-        initial={{ opacity: 0, y: 18 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-80px" }}
-        transition={{ duration: 0.7, ease: EASE }}
-      >
-        <MLTree />
-      </motion.div>
+      <MLTree />
     </section>
   );
 }

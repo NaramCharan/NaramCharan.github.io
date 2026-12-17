@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* lib/useMotion.ts hides an element with this until it scrolls in. Only the
+   script sets it, so without JavaScript nothing is ever hidden. */
+[data-await] { opacity: 0 !important; }
+@media print, (prefers-reduced-motion: reduce) {
+  [data-await] { opacity: 1 !important; }
+}
+
 /* ── JARVIS / Mark 42 design tokens ───────────────────────────── */
 @theme {
   --color-bg: #05080f;
@@ -100,7 +107,12 @@ h1 { letter-spacing: -0.035em; }
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.2));
-  /* Identity stays still; the reactor carries the hero motion. */
+}
+/* While split into letters, each one moves on its own layer and would lose the
+   clipped gradient, so the name is solid until the letters are joined again. */
+.text-hero-gradient:has([data-char]) {
+  background: none;
+  color: #e8fbff;
 }
 @keyframes name-sheen {
   0%, 55% { background-position: 100% 0; }
@@ -324,8 +336,8 @@ svg[data-assembling="true"] .ar-part {
 
 /* Honor reduced motion globally */
 /* ── Holographic panels (project + skill cards, components/HudPanel.tsx) ──
-   Corner brackets, a pointer-following glow and a one-shot scan sweep on
-   first view. Event-driven only: nothing here loops on its own. */
+   Corner brackets and a pointer-following glow live here; entrances are
+   anime.js timelines in Projects.tsx and Skills.tsx. */
 .hud-panel {
   position: relative;
   isolation: isolate;
@@ -337,11 +349,7 @@ svg[data-assembling="true"] .ar-part {
     linear-gradient(rgba(34, 211, 238, 0.035) 1px, transparent 1px),
     linear-gradient(90deg, rgba(34, 211, 238, 0.035) 1px, transparent 1px);
   background-size: 100% 100%, 28px 28px, 28px 28px;
-  transition:
-    border-color 0.35s ease,
-    box-shadow 0.35s ease,
-    opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
-    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
+  transition: border-color 0.35s ease, box-shadow 0.35s ease;
 }
 /* top edge light: cyan → gold */
 .hud-panel > .hud-corner--tl::after {
@@ -372,31 +380,46 @@ svg[data-assembling="true"] .ar-part {
   box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.08), 0 18px 60px -30px rgba(34, 211, 238, 0.45);
 }
 .hud-panel:hover > .hud-corner--tl::after { opacity: 1; }
-/* one-shot scan sweep when a panel first enters view */
-.hud-panel::after {
-  content: "";
+/* outline that draws itself, and the light that prints the card */
+.hud-trace {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 90px;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  background: linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.07) 70%, rgba(125, 231, 245, 0.55) 98%, transparent);
-  transform: translateY(-110%);
   opacity: 0;
 }
-.hud-panel[data-reveal="done"]::after {
-  animation: hud-scan 1.5s cubic-bezier(0.45, 0, 0.2, 1) var(--reveal-delay, 0ms) 1 both;
+.hud-trace rect {
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  fill: none;
+  stroke: var(--color-cyan-bright);
+  stroke-width: 1.5;
 }
-@keyframes hud-scan {
-  0% { transform: translateY(-110%); opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateY(var(--scan-end, 1400px)); opacity: 0; }
-}
-/* reveal — only ever applied after mount, below the fold */
-.hud-panel[data-reveal="pending"] {
+.hud-scan {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 110px;
+  margin-top: -110px;
+  pointer-events: none;
   opacity: 0;
-  transform: translateY(22px);
+  background: linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.1) 70%, rgba(125, 231, 245, 0.75) 98%, transparent);
+}
+/* cells over a project preview: they clear to reveal it, and ring on hover */
+.hud-tiles {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(9, 1fr) / repeat(14, 1fr);
+  pointer-events: none;
+}
+.hud-tiles i { background: var(--color-bg-2); }
+.hud-tiles[data-ring] i {
+  opacity: 0;
+  background: rgba(34, 211, 238, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(125, 231, 245, 0.7);
 }
 /* corner brackets */
 .hud-corner {
@@ -427,15 +450,6 @@ svg[data-assembling="true"] .ar-part {
   box-shadow: 0 0 8px currentColor;
 }
 
-/* tech / skill chips stream in once their panel is revealed */
-.hud-panel[data-reveal="done"] .hud-chip {
-  animation: hud-chip-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--reveal-delay, 0ms) + 350ms + var(--i, 0) * 45ms) both;
-}
-@keyframes hud-chip-in {
-  from { opacity: 0; transform: translateY(6px); filter: blur(3px); }
-  to { opacity: 1; transform: none; filter: none; }
-}
-
 /* project preview: reticle marks + faint scanlines over the evidence */
 .hud-reticle {
   position: absolute;
@@ -457,23 +471,26 @@ svg[data-assembling="true"] .ar-part {
 }
 .hud-panel:hover .hud-reticle { inset: 4px; opacity: 1; }
 
-/* skill emblem: the dashed ring spins up into place on reveal, turns while hovered */
+/* skill emblem: the ring turns with the scroll, and spins while hovered */
 .hud-ring {
   transform-origin: 48px 48px;
   transform-box: view-box;
 }
-.hud-panel[data-reveal="done"] .hud-ring {
-  animation: hud-ring-draw 1.2s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--reveal-delay, 0ms) + 150ms) both;
-}
 .hud-panel:hover .hud-ring { animation: hud-ring-spin 9s linear infinite; }
-@keyframes hud-ring-draw {
-  from { transform: rotate(-140deg); opacity: 0; }
-  to { transform: none; opacity: 1; }
-}
 @keyframes hud-ring-spin {
   to { transform: rotate(360deg); }
 }
 
+
+/* the signal that runs through the ML tree; invisible until it is sent */
+.ml-signal {
+  fill: none;
+  stroke: var(--color-cyan-bright);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0;
+  filter: drop-shadow(0 0 4px currentColor);
+}
 
 /* ── Skills world (components/SkillsWorld.tsx) ──
    A scroll-linked star field + grid floor that the skill cards
@@ -482,6 +499,9 @@ svg[data-assembling="true"] .ar-part {
 .sw-world {
   background: #03060c;
   isolation: isolate;
+  /* The sticky backdrop's negative margin lets it run a full screen past this
+     section, over the Origin Story. clip, not hidden: hidden would unstick it. */
+  overflow: clip;
 }
 /* soft hand-off from the sections above and below */
 .sw-world::before,
@@ -516,19 +536,11 @@ svg[data-assembling="true"] .ar-part {
 }
 /* cards surface out of the depth of the world */
 .sw-grid { perspective: 1400px; }
-.sw-grid .hud-panel { transition-duration: 0.35s, 0.35s, 1.1s, 1.1s; }
-.sw-grid .hud-panel[data-reveal="pending"] {
-  opacity: 0;
-  transform: translate3d(0, 70px, -280px) rotateX(16deg);
-}
 @media (prefers-reduced-motion: reduce) {
   .sw-floor { background-position: 0 0; }
-  .sw-grid .hud-panel[data-reveal="pending"] { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hud-panel[data-reveal="pending"] { opacity: 1; transform: none; }
-  .hud-panel::after { display: none; }
   .hud-panel:hover .hud-ring { animation: none; }
 }
 

@@ -10,6 +10,7 @@ export const profile = {
   role: "AI & Machine Learning Engineer",
   status: "3rd-year CS · AI & ML · Open to internships",
   location: "Gurugram, India",
+  openTo: "Open to part-time internships, remote or local, starting any time",
   about: [
     "It started with a man in a suit of armor — the coolest hero I'd ever seen. But my interest went past the armor, to the AI he talked to. Because you know what was even cooler than the suit? His AI.",
     "I'm a 3rd-year CS student specializing in AI & Machine Learning, focused on end-to-end data pipelines, predictive modeling, and scalable systems — not notebook exercises.",
@@ -31,7 +32,7 @@ export const dossier = {
   identity: [
     { label: "DESIGNATION", value: "AI & Machine Learning Engineer" },
     { label: "BASE", value: "Gurugram, India" },
-    { label: "AVAILABILITY", value: "Open to internships" },
+    { label: "AVAILABILITY", value: profile.openTo },
   ],
   focus: [
     "Predictive modeling & forecasting",
@@ -79,6 +80,7 @@ export type Project = {
   description: string;
   tech: string[];
   wins: string[]; // key results, shown inline (not hover-gated)
+  limit: string; // the main weakness in one plain sentence; full version in caseStudy.limitations
   brief: { label: string; value: string }[]; // FRIDAY deep-dive readout
   evidence?: { src: string; alt: string; caption: string; source: string; width: number; height: number };
   caseStudy: { problem: string; contribution: string; approach: string; results: string; limitations: string };
@@ -109,6 +111,7 @@ export const projects: Project[] = [
       "BeautifulSoup + SQLAlchemy ORM pipeline",
       "Relational SQLite schema + clean CSV exports",
     ],
+    limit: "Built for one site. If that site's layout changes, the scraper needs updating.",
     brief: [
       { label: "OBJECTIVE", value: "Replace days of manual data collection with an automated pipeline" },
       { label: "SCRAPER", value: "Automated multi-page crawler using BeautifulSoup" },
@@ -138,7 +141,8 @@ export const projects: Project[] = [
     code: "MK-02",
     name: "E-Commerce Customer Churn Prediction",
     domain: "Classification",
-    metric: "98.28% acc",
+    // F1, not accuracy: most customers stay, so accuracy flatters any model.
+    metric: "94.74% F1",
     description:
       "Four-model churn system — Logistic Regression, Random Forest, XGBoost and a 4-hidden-layer PyTorch network. The deep net tops the leaderboard; XGBoost is selected anyway, because a half-point of accuracy doesn't buy a GPU bill.",
     tech: ["XGBoost", "PyTorch", "Scikit-Learn", "Optuna"],
@@ -148,6 +152,7 @@ export const projects: Project[] = [
       "PyTorch net hit 98.76% — rejected: marginal gain, heavy compute",
       "Optuna over 10-fold Stratified CV, scored on recall",
     ],
+    limit: "Misses about 8% of the customers who leave, and has only been tested on one dataset.",
     brief: [
       { label: "OBJECTIVE", value: "Flag churners before they leave — recall-sensitive: a missed churner walks away undetected" },
       { label: "PIPELINE", value: "Reusable ColumnTransformer pipelines fit on train only — imputers, scalers & encoders never see test-set statistics" },
@@ -184,10 +189,11 @@ export const projects: Project[] = [
     tech: ["Python", "LightGBM", "XGBoost", "Scikit-Learn", "Pandas"],
     repo: "https://github.com/NaramCharan/Walmart-Store-Weekly-Sales-Forecasting",
     wins: [
-      "Validation R² 0.9555 — LightGBM beat XGBoost & Random Forest",
+      "RMSE 4,647 — LightGBM beat XGBoost & Random Forest",
       "Recursive walk-forward engine built from scratch, no forecasting libs",
       "Caught & fixed temporal leakage masquerading as R² ≈ 0.98",
     ],
+    limit: "Scored on past weeks only. Errors can build up the further ahead it forecasts.",
     brief: [
       { label: "OBJECTIVE", value: "Forecast weekly sales for 45 stores × 99 departments — one global model across ~3,000 series" },
       { label: "METHOD", value: "Custom recursive walk-forward engine: each week's predictions are injected back into the data to build the next week's lag & rolling features — real deployment conditions, simulated" },
@@ -221,17 +227,19 @@ export const projects: Project[] = [
     // Recall, not accuracy: ~70% of studies are negative, so a model that
     // always says "no" scores 68% and catches nothing. Recall is the number
     // that describes whether this finds pneumonia.
-    metric: "83% recall",
+    // Precision sits beside it: recall alone makes an expert ask what it cost.
+    metric: "83%\u00a0recall · 75%\u00a0precision",
     description:
       "Pneumonia screening on chest radiographs — transfer learning across three CNNs on the RSNA challenge dataset, then shipped: DICOM pipeline, FastAPI service, React interface, one Docker container live on Azure.",
     tech: ["PyTorch", "pydicom", "FastAPI", "React", "Docker", "Azure"],
     repo: "https://github.com/NaramCharan/RSNA-Pneumonia-Detection",
     demo: "https://rsna-app.salmonmeadow-7644e67e.eastasia.azurecontainerapps.io",
     wins: [
-      "83% pneumonia recall · 0.79 F1 on 1,836 held-out studies",
+      "0.79 F1 on 1,836 held-out studies, split by patient",
       "Found RandomCrop discarding 95% of every 1024² X-ray — the single biggest fix",
       "Live on Azure: one container serves API + UI at $5.06/month",
     ],
+    limit: "Misses about 17% of pneumonia cases, and hasn't been tested on X-rays from another hospital.",
     brief: [
       { label: "TIMELINE", value: "1 August – 4 September 2026 — from first DICOM read to a container answering requests on Azure" },
       { label: "OBJECTIVE", value: "Screen chest radiographs for pneumonia — triage which studies a radiologist reads first, on the RSNA Pneumonia Detection Challenge dataset (~30,000 DICOM studies)" },
@@ -268,6 +276,7 @@ export const projects: Project[] = [
       "GPT-2-style BPE tokenizer: regex chunking + byte-level merges, lossless round-trip",
       "Learning project, still growing — next up: train the GPT on BPE tokens",
     ],
+    limit: "Its text looks like Shakespeare but doesn't hold its meaning, and it doesn't use my tokenizer yet.",
     brief: [
       { label: "WHAT IT IS", value: "A learning project — a mini GPT and a mini GPT tokenizer, built by hand to understand the two halves of how ChatGPT works: a tokenizer turns text into numbers, a Transformer predicts what comes next. Not a production system" },
       { label: "PART 1 · GPT", value: "Decoder-only Transformer, character-level, trained on Shakespeare: 4 blocks, 4 attention heads, 64-dim embeddings, 32-character context, dropout 0.2, ~0.21M parameters. Each block has causal self-attention, a feed-forward network, LayerNorm and residual connections" },

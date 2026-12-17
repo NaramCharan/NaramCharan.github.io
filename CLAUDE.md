@@ -39,7 +39,7 @@ content is REAL, sourced from naramcharan.me.
 - `lib/content.ts` — **single source of truth** for ALL portfolio data (profile,
   stats, projects, skillSystems, education, certs, contact). Edit content here.
 - `lib/motion.ts` — shared easing + reveal helpers.
-- `lib/useDecode.ts` — `useDecode()` (scramble-in text) + `useRotate()` (cycling words).
+- `lib/useMotion.ts` — the anime.js motion hook every section uses (see "Motion system").
 - `lib/useReducedMotion.ts` — SSR-safe reduced-motion hook.
 - `app/page.tsx` order: Navbar → main[ IntroDashboard, StatsBar, Projects, Skills,
   About, HowIThink, Contact ]. (HudFrame + CircuitConduit removed 2026-08-10 —
@@ -115,30 +115,24 @@ content is REAL, sourced from naramcharan.me.
   the assembled reactor clears the sticky navbar), lights + framed
   `<Environment>`/`<Lightformer>` (no network HDR fetch), `<Bloom>` postprocessing,
   and the single `ScrollTrigger` that writes 0..1 into a `progress` ref (+
-  `--p`/`data-seg` on the track). `Reactor3D.tsx`: the Mark XLII rig, reshaped
-  2026-07-08 to read as a real machined arc reactor — bezel + milled steel rim, tick
-  ring, recessed coil well (set-back floor, two concentric rings, 10 glowing radial
-  slots), **10 radial copper trapezoid coil segments** (`useTrapezoidGeometry`, wide
-  end outward, lit inner strip each), extruded triangular rotor, corner nodes, core
-  assembly (16-tooth steel collar + bright hub torus + glowing triangle + central
-  disc), 4 robotic arms; each part lerps from a scattered/scaled start to its locked
-  pose across its own progress window (read in `useFrame`, no React re-render); a
-  dev-only `window.__pin` (NODE_ENV-gated) pins progress for preview inspection; core
-  `pointLight` + emissive **ignite to a flash then CALM** (`win(p,0.8,0.94)`) so the
-  name/copy read in segment C (toned 2026-07-03: core light ×4.5, core emissive
-  flash ~1.5, coil glass 1.6, Bloom 0.5 @ luminanceThreshold 0.85 — never washes the
-  viewport gray). As the core calms the root also **settles** — scales to 0.74
-  (0.58 under 640px) and rises (+0.8 / +1.0 world y) so the tick ring parks clear
-  of the "3rd-year CS…" kicker line. `parts.tsx`: shared PBR materials (dark/bright metal,
-  copper, cyan glass, core glow, steel) + extruded-triangle and trapezoid-coil
-  geometry helpers. `ArcReactorStatic.tsx` mirrors this machined design in pure SVG
-  (copper wedges + slots, tooth collar) for the reduced-motion hero + FRIDAY modal. **Quirk:**
+  `--p`/`data-seg` on the track). **Rebuilt 2026-12 for quality** (user request; same
+  design, layout and fly-in windows). `parts.tsx` generates everything in code: `turned()`
+  lathe parts (one band per profile step = crisp chamfers; explicit tangents, or the
+  anisotropic brushed highlight breaks into facets), `winding()` real copper wire coils,
+  `glow()` gas-tube shader (HDR, `uPower`), core/plasma shaders, canvas-engraved scale.
+  `Reactor3D.tsx`: assembly + ignition that travels outward (core → triangle → nodes →
+  tubes → vanes → rim), then calms from p 0.82 so the name reads; the root settles to
+  0.74 (0.58 under 640px) and rises. HeroHud's conduits dock on that final rim size.
+  Rendering: 4x MSAA in the composer, DPR up to 2, shadows, Bloom threshold 1 (only light
+  sources exceed 1), NEUTRAL tone mapping. `WatchFrameRate` lowers DPR only on sustained
+  slowness (drei's PerformanceMonitor dropped it on load hitches). Holds 60fps at 2880x1800
+  on an M4. Dev-only `window.__pin` pins progress. `ArcReactorStatic.tsx` is the same machine,
+  same proportions, in pure SVG: change both together. **Quirk:**
   in the hidden preview tab rAF is throttled → the R3F loop + ScrollTrigger freeze;
   each `preview_screenshot` pumps a few frames (scroll via eval →
   `dispatchEvent('scroll')` → screenshot). Also: HMR reloads can corrupt the
   screenshot canvas scaling → do a fresh `preview_start` + `preview_resize`.
-- `ArcReactorStatic.tsx` — the same **Iron Man 3 (Mark XLII) reactor**, non-animated
-  SVG. Used by `ProjectHologram` (FRIDAY brief modal). It sits in the brief's HEADER beside the
+- `ArcReactorStatic.tsx` — the same reactor as the 3D one, as an SVG. Used by `ProjectHologram` (FRIDAY brief modal). It sits in the brief's HEADER beside the
   title on every screen size (restored 2026-11 after #49 dropped it — the user missed it),
   and the whole reactor revolves (12s turn, `animate-spin-slow`) as it used to.
 - `ProjectHologram.tsx` — FRIDAY deep-dive dialog opened from project-card chips
@@ -176,6 +170,38 @@ content is REAL, sourced from naramcharan.me.
   certifications.
 - `Contact.tsx` — terminal-style contact panel (email, GitHub, LinkedIn — no phone/WhatsApp, removed for privacy).
 - `HudFrame.tsx` — fixed decorative corner brackets overlay.
+
+## Motion system (2026-12, user request: "make the animation more", anime.js, inspired by animejs.com)
+Supersedes the "calm motion" / CSS card reveal notes further down. One signature move per
+section, so don't reuse one section's move in another:
+- **Hero** (`IntroDashboard.choreograph`, `HeroDial`, `DotGrid`): letters slide in from
+  alternate sides inside a tick dial (one arc per project, gold = `demo`); on scroll the dial
+  lands on the 3D reactor's rim and hands over, then the name assembles from loose letters.
+- **Headings** (`SectionHeading`): tick ruler whose playhead follows the scroll; letters rise.
+- **Projects** (`printCard`): a scan line prints the card, metric counts up, and each preview
+  clears in its own order (`CLEAR` in Projects.tsx). Hover rings through the preview cells.
+- **Skills** (`bringOnline`): icon draws itself, chips are thrown out of it into place.
+- **About** (`tellStory`): words light up with the scroll; a light runs down the certificates.
+- **How I Think** (`grow`): tree grows, then a signal loops and lights models with projects.
+- **Contact** (`powerOn`): terminal powers on and types; `DotGrid interactive` rings on press.
+
+Rules: `useMotion(ref, fn)` with `fn` at module level. Markup is always the final state; only
+the script hides things (`data-await`), and only below the fold. Entrances hand elements back
+to CSS when done; loops run only on screen; reduced motion skips all of it. `m.split` /
+`m.scramble` need elements whose only child is one string (they rewrite the DOM React owns).
+Slide-ins from the right must stay within the 20px gutter or phones get sideways scroll.
+`#contact` must stay a direct child of `<main>` (dialogs set `inert` on it).
+
+## Copy rules from the simulated visitor review (2026-12)
+- Headline metrics lead with the number experts trust: precision next to recall, F1 over
+  accuracy. Every project has a one-line `limit` on its card; reviewers rated the honesty
+  about mistakes above everything else, so don't hide it.
+- The RSNA demo scales to zero (29s cold start, measured). The note beside Live Demo says
+  so; remove it only if the container is kept warm.
+- Credit AI plainly: footer says "Designed & directed by … · Built with Claude Code", and the
+  RSNA brief has a BUILD SPLIT row. Keep both true.
+- Availability lives in `profile.openTo` (part-time, any start, remote or local: confirmed by
+  the user 2026-12-17). Relocation is unknown. Ask, don't guess.
 
 ## Content source
 All content in `lib/content.ts` is from the **real resume** (`public/NARAM_RESUME.pdf`,

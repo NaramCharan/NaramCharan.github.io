@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useInView } from "framer-motion";
-import { animate, stagger } from "animejs";
+import { useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { createTimeline, stagger } from "animejs";
 import { ML_TREE, type TreeModel } from "@/lib/mlTree";
 import { projects } from "@/lib/content";
 import { EASE } from "@/lib/motion";
-import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
+import { useMotion, type Motion } from "@/lib/useMotion";
 
 /**
  * The ML taxonomy, projected as a hologram.
@@ -27,6 +27,66 @@ import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
  */
 
 const projectById = new Map(projects.map((p) => [p.id, p]));
+
+const onScreen = (el: Element) => el.getClientRects().length > 0; // only one trunk is laid out per breakpoint
+
+/**
+ * The tree grows from its root: the trunk draws, the branches land, the
+ * models file in. After that a signal keeps leaving the root, splits at the
+ * question, and lights every model it reaches that has a project behind it.
+ */
+function grow(m: Motion) {
+  const { root } = m;
+  const top = root.querySelector<HTMLElement>("[data-top]");
+  const trunk = m.all<SVGPathElement>(".ml-trunk-line").filter(onScreen);
+  const signal = m.all<SVGPathElement>(".ml-signal").filter(onScreen);
+
+  m.onEnter(top, () => {
+    const lines = m.draw(trunk);
+    m.scramble(root.querySelector<HTMLElement>("[data-root-label]"), { chars: "A-Z", revealRate: 22 });
+    m.entrance((tl) => {
+      tl.add(m.all(".ml-tree-root"), { opacity: [0, 1], scale: [0.7, 1], duration: 900, ease: "outBack(1.6)" }, 0)
+        .add(lines, { draw: ["0 0", "0 1"], duration: 800, ease: "inOutQuad", delay: stagger(220, { start: 0 }) }, 450)
+        .add(m.all("[data-question]"), { opacity: [0, 1], duration: 500 }, 700);
+    });
+  });
+
+  m.all(".ml-tree-branch").forEach((branch, i) => {
+    const side = i ? 1 : -1;
+    const head = branch.querySelector("[data-head]");
+    m.onEnter(head, () =>
+      m.entrance((tl) => {
+        tl.add(head!, { opacity: [0, 1], y: [-26, 0], duration: 900 }, 250);
+      }),
+    );
+    branch.querySelectorAll("[data-category]").forEach((category) => {
+      m.onEnter(category, () =>
+        m.entrance((tl) => {
+          tl.add(category, { opacity: [0, 1], duration: 500 }, 200)
+            .add([...category.querySelectorAll(".ml-tree-model")], { opacity: [0, 1], x: [46 * side, 0], delay: stagger(75) }, 300)
+            .add([...category.querySelectorAll("[data-pip]")], { scale: [0, 1], duration: 600, ease: "outBack(4)", delay: stagger(75) }, 550);
+        }),
+      );
+    });
+  });
+
+  const [stem, ...arms] = m.draw(signal);
+  const pass = { draw: ["0 0", "0 0.35", "0.65 1", "1 1"], ease: "linear" };
+  m.whileVisible(root, () => {
+    const tl = createTimeline({ loop: true, loopDelay: 1800 });
+    tl.add(signal, { opacity: [1, 1], duration: 1 }, 2600).add(stem, { ...pass, duration: arms.length ? 320 : 900 }, 2600);
+    if (arms.length) tl.add(arms, { ...pass, duration: 1100 }, 2860);
+    m.all(".ml-tree-branch").forEach((branch) => {
+      const lit = [...branch.querySelectorAll("[data-pip=built]")];
+      tl.add(
+        lit,
+        { scale: [1, 2.4, 1], filter: ["brightness(1)", "brightness(2.2)", "brightness(1)"], duration: 700, ease: "outQuad", delay: stagger(110) },
+        3850,
+      );
+    });
+    return [tl];
+  });
+}
 
 /* ── one model row ───────────────────────────────────────────────────── */
 function ModelRow({ model, open, onToggle }: { model: TreeModel; open: boolean; onToggle: () => void }) {
@@ -50,6 +110,7 @@ function ModelRow({ model, open, onToggle }: { model: TreeModel; open: boolean; 
         {/* status pip: cyan = shipped, amber = WIP, ringed = foundation, hollow = gap */}
         <span
           aria-hidden
+          data-pip={linked.length ? "built" : "studied"}
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${
             model.wip
               ? "bg-gold shadow-[0_0_8px_rgba(255,178,62,0.9)] motion-safe:animate-pulse"
@@ -159,6 +220,7 @@ function Branch({
     <div className="ml-tree-branch flex-1">
       {/* branch head */}
       <div
+        data-head
         className={`relative rounded-lg border px-4 py-3.5 ${
           side === "left"
             ? "border-cyan/40 bg-cyan/[0.06]"
@@ -181,7 +243,7 @@ function Branch({
       {/* categories */}
       <div className="mt-4 space-y-4">
         {branch.categories.map((cat) => (
-          <div key={cat.id} className="rounded-lg border border-line bg-surface/30 p-3.5">
+          <div key={cat.id} data-category className="rounded-lg border border-line bg-surface/30 p-3.5">
             <p
               className={`mono text-[10px] tracking-[0.2em] ${
                 accent === "cyan" ? "text-cyan/90" : "text-gold/90"
@@ -209,9 +271,8 @@ function Branch({
 
 /* ── the hologram ────────────────────────────────────────────────────── */
 export default function MLTree() {
-  const reduced = usePrefersReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
-  const inView = useInView(wrapRef, { once: true, margin: "-100px" });
+  useMotion(wrapRef, grow);
   const [openModels, setOpenModels] = useState<Set<string>>(new Set());
 
   const toggleModel = (id: string) =>
@@ -230,41 +291,6 @@ export default function MLTree() {
     const applicable = all.filter((m) => !m.foundation).length;
     return { applicable, mapped };
   }, []);
-
-  /* The projection: trunk draws, then the branches ignite. */
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    if (!wrap || !inView) return;
-
-    if (reduced) {
-      wrap.querySelectorAll<HTMLElement>(".ml-tree-branch, .ml-tree-root").forEach((el) => {
-        el.style.opacity = "1";
-      });
-      return;
-    }
-
-    const trunk = wrap.querySelectorAll<SVGGeometryElement>(".ml-trunk-line");
-    trunk.forEach((p) => {
-      const len = p.getTotalLength();
-      p.style.strokeDasharray = `${len}`;
-      p.style.strokeDashoffset = `${len}`;
-    });
-
-    animate(".ml-tree-root", { opacity: [0, 1], scale: [0.9, 1], duration: 600, ease: "outExpo" });
-    animate(trunk, {
-      strokeDashoffset: 0,
-      duration: 700,
-      delay: stagger(90, { start: 260 }),
-      ease: "inOutQuad",
-    });
-    animate(".ml-tree-branch", {
-      opacity: [0, 1],
-      translateY: [16, 0],
-      duration: 700,
-      delay: stagger(120, { start: 520 }),
-      ease: "outExpo",
-    });
-  }, [inView, reduced]);
 
   return (
     <div
@@ -292,11 +318,12 @@ export default function MLTree() {
           </span>
         </div>
 
-        {/* root */}
-        <div className="ml-tree-root mx-auto w-fit" style={{ opacity: 0 }}>
+        {/* root + trunk enter together */}
+        <div data-top>
+        <div className="ml-tree-root mx-auto w-fit">
           <div className="relative rounded-lg border border-cyan/60 bg-cyan/10 px-6 py-3 text-center shadow-[0_0_40px_-10px_rgba(34,211,238,0.6)]">
             <span className="mono text-[9px] tracking-[0.3em] text-cyan/80">ROOT</span>
-            <p className="text-lg font-semibold tracking-tight text-text sm:text-xl">
+            <p data-root-label className="text-lg font-semibold tracking-tight text-text sm:text-xl">
               {ML_TREE.root}
             </p>
           </div>
@@ -324,8 +351,9 @@ export default function MLTree() {
               opacity="0.65"
               vectorEffect="non-scaling-stroke"
             />
+            <path className="ml-signal" d="M50 0 V80" vectorEffect="non-scaling-stroke" />
           </svg>
-          <span className="mono relative whitespace-nowrap bg-bg px-3 text-[9px] tracking-[0.2em] text-text-dim">
+          <span data-question className="mono relative whitespace-nowrap bg-bg px-3 text-[9px] tracking-[0.2em] text-text-dim">
             WHAT SHAPE IS THE DATA?
           </span>
         </div>
@@ -340,10 +368,14 @@ export default function MLTree() {
             <path className="ml-trunk-line" d="M300 0 V26" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.7" />
             <path className="ml-trunk-line" d="M300 26 H90 V80" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.55" />
             <path className="ml-trunk-line" d="M300 26 H510 V80" fill="none" stroke="var(--color-gold)" strokeWidth="1.5" opacity="0.55" />
+            <path className="ml-signal" d="M300 0 V26" />
+            <path className="ml-signal" d="M300 26 H90 V80" />
+            <path className="ml-signal" d="M300 26 H510 V80" style={{ stroke: "var(--color-gold-bright)" }} />
           </svg>
-          <span className="mono absolute left-1/2 top-[26px] -translate-x-1/2 -translate-y-1/2 bg-bg px-2 text-[9px] tracking-[0.2em] text-text-dim">
+          <span data-question className="mono absolute left-1/2 top-[26px] -translate-x-1/2 -translate-y-1/2 bg-bg px-2 text-[9px] tracking-[0.2em] text-text-dim">
             WHAT SHAPE IS THE DATA?
           </span>
+        </div>
         </div>
 
         {/* the two branches */}
