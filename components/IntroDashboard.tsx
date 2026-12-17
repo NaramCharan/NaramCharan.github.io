@@ -5,41 +5,16 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { animate, createTimeline, random, scrambleText, stagger, steps } from "animejs";
+import { animate, createTimeline, random, scrambleText, stagger } from "animejs";
 import { profile, projects } from "@/lib/content";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import { useMotion, type Motion } from "@/lib/useMotion";
 import ArcReactorStatic from "./ArcReactorStatic";
-import DotGrid from "./DotGrid";
-import HeroDial from "./HeroDial";
 import HeroHud from "./HeroHud";
 
-/** The shimmer shown while three.js is still on the wire (and before we ask
- *  for it at all). Doubles as the pre-idle placeholder so the swap is seamless. */
-function ReactorShimmer() {
-  return (
-    <div
-      aria-hidden
-      className="absolute inset-0 flex flex-col items-center justify-center gap-4"
-    >
-      <div className="h-44 w-44 opacity-40 sm:h-56 sm:w-56">
-        <ArcReactorStatic />
-      </div>
-      <span className="mono text-[10px] tracking-[0.35em] text-cyan/60">
-        INITIALIZING RENDERER…
-      </span>
-    </div>
-  );
-}
-
-// Split the three.js bundle out of the initial load — the canvas streams in
-// behind a lightweight reactor shimmer instead of blocking first paint.
-const HeroCanvas = dynamic(() => import("./reactor3d/HeroCanvas"), {
-  ssr: false,
-  loading: () => (
-    <ReactorShimmer />
-  ),
-});
+// Split the three.js bundle out of the initial load. The name is readable at
+// once; the specs rise into the empty space above it when the canvas arrives.
+const HeroCanvas = dynamic(() => import("./reactor3d/HeroCanvas"), { ssr: false });
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -108,55 +83,39 @@ const within = (p: number, from: number, to: number) => Math.min(1, Math.max(0, 
 /**
  * The anime.js half of the hero (GSAP still scrubs the plain fades):
  *
- *   load   · ticks fill the dial, letters slide in from alternate sides and
- *            lock, like the plates of the suit
- *   scroll · the dial winds down into the space where the reactor assembles,
- *            then the name returns as loose letters that assemble the same way
+ *   load   · letters slide in from alternate sides and lock, like the plates
+ *            of the suit, while the 3D specs unfold above them
+ *   scroll · once the reactor is built, the name returns as loose letters that
+ *            assemble the same way
  */
 function choreograph(m: Motion) {
   const { root } = m;
   const one = (selector: string) => root.querySelector<HTMLElement>(selector);
   const name = one("[data-boot=name]");
   const heading = one(".ia-name > span");
-  const frame = one(".hd-frame");
-  const dots = one(".hd-dots");
   const spec = one("[data-specialty]");
-  if (!name || !heading || !frame || !dots || !spec) return;
+  if (!name || !heading || !spec) return;
 
   /* ── load ── */
   const letters = m.split(name, { chars: true });
-  const arcs = m.draw(m.all<SVGElement>(".hd-arc"));
   m.scramble(one("[data-boot=hello]"), { chars: "a-z", override: "", revealRate: 28 });
   m.entrance((tl) => {
-    tl.add(m.all<SVGElement>(".hd-tick"), { opacity: [0, 1], translateY: [-18, 0], duration: 500, delay: stagger(8) }, 0)
-      .add(arcs, { draw: ["0 0", "0 1"], duration: 1100, ease: "inOutQuart", delay: stagger(120) }, 150)
-      .add(
-        letters.chars,
-        {
-          opacity: [0, 1],
-          y: { from: (_: unknown, i?: number) => (i! % 2 ? "-0.9em" : "0.9em"), to: "0em" },
-          duration: 950,
-          delay: stagger(45, { from: "center" }),
-        },
-        250,
-      )
+    tl.add(
+      letters.chars,
+      {
+        opacity: [0, 1],
+        y: { from: (_: unknown, i?: number) => (i! % 2 ? "-0.9em" : "0.9em"), to: "0em" },
+        duration: 950,
+        delay: stagger(45, { from: "center" }),
+      },
+      250,
+    )
       .add(m.all("[data-boot=role]"), { clipPath: ["inset(0% 50% 0% 50%)", "inset(0% 0% 0% 0%)"], duration: 900 }, 750)
       .add(m.all("[data-boot=chip]"), { opacity: [0, 1], scale: [0.6, 1], ease: "outBack(1.8)", duration: 550, delay: stagger(90) }, 950)
       .add(m.all("[data-boot=cta]"), { opacity: [0, 1], y: [14, 0] }, 1050);
   }, letters.join);
 
-  // Second hand: five ticks a second.
-  m.whileVisible(frame, () => [
-    animate(m.all<SVGElement>(".hd-hand"), { rotate: [0, 360], duration: 24000, ease: steps(120), loop: true }),
-  ]);
-
   /* ── scroll ── */
-  const close = createTimeline({ autoplay: false, defaults: { ease: "linear" } })
-    // Lands on the 3D reactor's rim (its size and centre), then hands over.
-    .add(m.all<SVGElement>(".hd-dial"), { scale: [1, 0.82], translateY: ["0%", "-6%"], rotate: [0, 150], duration: 1000, ease: "inOutQuad" }, 0)
-    .add([frame, dots], { opacity: [1, 0], duration: 350 }, 650)
-    .init();
-
   const loose = m.split(heading, { chars: true });
   const assemble = createTimeline({ autoplay: false })
     .add(loose.chars, {
@@ -170,15 +129,9 @@ function choreograph(m: Motion) {
       ease: "outQuart",
     })
     .init();
-  m.cleanup(() => {
-    close.revert();
-    assemble.revert();
-  });
+  m.cleanup(() => void assemble.revert());
 
   m.scrub(root, { start: "top top", end: "bottom bottom", smooth: 0.3 }, (p) => {
-    const closed = within(p, 0.1, 0.52);
-    close.seek(closed * close.duration);
-    frame.style.visibility = dots.style.visibility = closed === 1 ? "hidden" : "visible";
     assemble.seek(within(p, 0.6, 0.82) * assemble.duration);
   });
 
@@ -205,8 +158,9 @@ function choreograph(m: Motion) {
  * assembles while a GSAP timeline (scrubbed on the same #top track) drives the
  * DOM overlays in lockstep:
  *
- *   A (0–28%)  · identity inside the dial → fade out
- *   B (28–74%) · the 3D assembly (owned by the canvas) + code streams
+ *   A (0–28%)  · the 3D specs above the identity → text fades, the specs turn
+ *                and you fly through a lens (reactor3d/Specs.tsx)
+ *   B (28–74%) · the 3D assembly, onto its blueprint + code streams
  *   C (74–100%)· identity in, quote "types" on, HUD panels stagger in
  *
  * DOM markup renders the FINAL, readable state (SSR/SEO/reduced-motion safe).
@@ -217,10 +171,8 @@ export default function IntroDashboard() {
 
   /* three.js is ~1.1MB and was being fetched and parsed while React was still
      hydrating — 450ms of blocking time before the page would answer a tap.
-     The reactor sits at 0.25 opacity until you scroll, so nobody can tell it
-     arrived a beat late: wait for the main thread to go idle, or for the first
-     scroll (whichever lands first), then pull it in. The shimmer holds the
-     frame meanwhile, so the swap is invisible either way. */
+     The name and buttons stand on their own, so wait for the main thread to go
+     idle, or for the first scroll (whichever lands first), then pull it in. */
   const [canvasReady, setCanvasReady] = useState(false);
   useEffect(() => {
     if (reduced) return;
@@ -258,7 +210,7 @@ export default function IntroDashboard() {
       });
       // positions below are in scroll-fraction terms; pad total to ~1 at the end.
       tl.to(".ia-hint", { autoAlpha: 0, duration: 0.05 }, 0.03)
-        .to(".ia-welcome", { autoAlpha: 0, y: -40, scale: 1.05, duration: 0.1, ease: "power1.in" }, 0.15)
+        .to(".ia-welcome", { autoAlpha: 0, y: 40, duration: 0.1, ease: "power1.in" }, 0.05)
         .fromTo(".ia-code", { autoAlpha: 0 }, { autoAlpha: 0.55, duration: 0.08 }, 0.3)
         // each code line streams in on its own beat (container caps opacity)
         .fromTo(
@@ -310,41 +262,25 @@ export default function IntroDashboard() {
             <ArcReactorStatic />
           </div>
         ) : (
-          // Faint at rest (scattered parts can't glint over the identity text),
-          // full strength as soon as the scroll assembly begins. --p is written
-          // on the track by the canvas ScrollTrigger, so CSS handles the fade.
-          <div
-            aria-hidden
-            className="absolute inset-0"
-            style={{ opacity: "calc(0.25 + var(--p, 0) * 6)" }}
-          >
-            {canvasReady ? <HeroCanvas trackId="top" /> : <ReactorShimmer />}
+          <div aria-hidden className="absolute inset-0">
+            {canvasReady && <HeroCanvas trackId="top" />}
           </div>
         )}
 
-        {/* Waves leave from the dial's rim, so the name stays on calm ground. */}
-        {reduced ? (
-          <div className="hud-grid pointer-events-none absolute inset-0 z-0 opacity-30" />
-        ) : (
-          <>
-            <div className="hd-dots pointer-events-none absolute inset-0 z-0">
-              <DotGrid emit={0.36} />
-            </div>
-            <HeroDial />
-          </>
-        )}
+        {reduced && <div className="hud-grid pointer-events-none absolute inset-0 z-0 opacity-30" />}
 
         {/* Segment A — at-rest identity: name + role at headline scale, no scroll needed */}
         {!reduced && (
           <div
-            // Centred in the viewport, over the faint at-rest reactor.
-            className="ia-welcome pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-6"
+            // Sits below centre: the specs hold the space above (Specs.tsx
+            // places them by the same screen fractions).
+            className="ia-welcome pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-6 pt-[25vh]"
           >
             {/* The load sequence animates [data-boot] children, so GSAP keeps
                 sole ownership of .ia-welcome's own transform/opacity. */}
             <div
               aria-hidden
-              className="hero-aura absolute left-1/2 top-1/2 h-[520px] w-[min(92vw,820px)] -translate-x-1/2 -translate-y-1/2"
+              className="hero-aura absolute left-1/2 top-[62%] h-[520px] w-[min(92vw,820px)] -translate-x-1/2 -translate-y-1/2"
             />
             <div
               className="par-layer relative flex flex-col items-center gap-2.5 text-center"
@@ -485,7 +421,7 @@ export default function IntroDashboard() {
         {!reduced && (
           <div className="ia-hint pointer-events-none absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
             <span className="mono text-[11px] tracking-[0.35em] text-cyan sm:text-xs">LET&apos;S DIVE IN</span>
-            <span className="mono text-[9px] tracking-[0.35em] text-cyan/60">SCROLL TO INITIALIZE</span>
+            <span className="mono text-[9px] tracking-[0.35em] text-cyan/60 [@media(max-height:740px)]:hidden">SCROLL TO PUT THEM ON</span>
             <svg viewBox="0 0 24 24" className="h-4 w-4 animate-bounce text-cyan/70" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <path d="M12 5v14M5 12l7 7 7-7" strokeLinecap="round" strokeLinejoin="round" />
             </svg>

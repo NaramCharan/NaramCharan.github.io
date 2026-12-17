@@ -23,7 +23,11 @@ import { buildGeometry, buildMaterials, COIL_R } from "./parts";
  * Ignition starts in the core and travels outward: triangle, nodes, tubes,
  * vanes, rim.
  */
-type Props = { progress: React.MutableRefObject<number> };
+type Props = {
+  progress: React.MutableRefObject<number>;
+  /** Moves with the reactor but doesn't wait for it to appear (the blueprint). */
+  children?: React.ReactNode;
+};
 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 const backOut = (t: number) => {
@@ -58,7 +62,7 @@ const ARM_R = 4.2;
 /** Solid part: casts and catches shadows. */
 const Solid = (props: ThreeElements["mesh"]) => <mesh castShadow receiveShadow {...props} />;
 
-export default function Reactor3D({ progress }: Props) {
+export default function Reactor3D({ progress, children }: Props) {
   const geo = useMemo(() => buildGeometry(), []);
   const mat = useMemo(() => buildMaterials(), []);
   useEffect(
@@ -73,6 +77,7 @@ export default function Reactor3D({ progress }: Props) {
   );
 
   const root = useRef<THREE.Group>(null);
+  const parts = useRef<THREE.Group>(null);
   const bezel = useRef<THREE.Group>(null);
   const vanes = useRef<THREE.Group>(null);
   const housing = useRef<THREE.Group>(null);
@@ -172,6 +177,10 @@ export default function Reactor3D({ progress }: Props) {
       forearm.children[0].rotation.z = lerp(0.2, 0.75, engage) + Math.sin(t * 1.1 + i * 2) * 0.06;
     });
 
+    // Nothing but the specs is on stage until you are looking through them.
+    // Tiny rather than hidden, so the GPU has everything ready beforehand.
+    parts.current?.scale.setScalar(Math.max(0.001, easeOut(win(p, 0.31, 0.39))));
+
     /* ── the whole unit: settle above the name, and sway so the metal catches light ── */
     if (root.current) {
       const small = state.size.width < 640;
@@ -185,6 +194,8 @@ export default function Reactor3D({ progress }: Props) {
 
   return (
     <group ref={root}>
+      {children}
+      <group ref={parts} scale={0.001}>
       <group ref={bezel} scale={0.001}>
         <Solid geometry={geo.bezel} material={mat.casing} />
         <mesh geometry={geo.bezelFace} material={mat.engraved} />
@@ -282,6 +293,7 @@ export default function Reactor3D({ progress }: Props) {
             </group>
           </group>
         ))}
+      </group>
       </group>
     </group>
   );

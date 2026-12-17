@@ -22,14 +22,11 @@ const GLOW = 130; // reach of the light under the pointer, px
 export default function DotGrid({
   gap = 34,
   every = 5200,
-  emit = 0,
   interactive = false,
 }: {
   gap?: number;
   /** ms between waves */
   every?: number;
-  /** Where idle waves start, as a fraction of the field's height from the centre. */
-  emit?: number;
   interactive?: boolean;
 }) {
   const reduced = usePrefersReducedMotion();
@@ -89,10 +86,10 @@ export default function DotGrid({
     if (reduced) return () => resize.disconnect();
 
     const painter = createTimer({ autoplay: false, onUpdate: draw });
-    const send = (x: number, y: number, from: number, reach: number) => {
-      const wave: Wave = { x, y, r: from, power: 1 };
+    const send = (x: number, y: number, reach: number) => {
+      const wave: Wave = { x, y, r: 0, power: 1 };
       const run = animate(wave, {
-        r: from + reach,
+        r: reach,
         power: { to: 0, ease: "inQuad" },
         duration: 900 + reach * 2.4,
         ease: "outSine",
@@ -107,11 +104,7 @@ export default function DotGrid({
       painter.play();
     };
 
-    const idle = () => {
-      // The hero hides this field once the reactor takes over.
-      if (getComputedStyle(canvas).visibility === "hidden") return;
-      send(w / 2, h / 2, h * emit, Math.max(w, h) * 0.6);
-    };
+    const idle = () => send(w / 2, h / 2, Math.max(w, h) * 0.6);
     const pulse = createTimer({ autoplay: false, duration: every, loop: true, onLoop: idle });
     const io = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting) return void pulse.pause();
@@ -127,7 +120,7 @@ export default function DotGrid({
         return [e.clientX - r.left, e.clientY - r.top] as const;
       };
       const options = { signal: listeners.signal };
-      host.addEventListener("pointerdown", (e) => send(...at(e), 0, 620), options);
+      host.addEventListener("pointerdown", (e) => send(...at(e), 620), options);
       host.addEventListener(
         "pointermove",
         (e) => {
@@ -156,7 +149,7 @@ export default function DotGrid({
       waves.forEach((run) => run.cancel());
       waves.clear();
     };
-  }, [gap, every, emit, interactive, reduced]);
+  }, [gap, every, interactive, reduced]);
 
   return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />;
 }

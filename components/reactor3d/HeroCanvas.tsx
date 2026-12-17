@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import { EffectComposer, Bloom, ToneMapping, Vignette } from "@react-three/postprocessing";
@@ -8,6 +8,7 @@ import { BlendFunction, ToneMappingMode } from "postprocessing";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Reactor3D from "./Reactor3D";
+import Specs, { Blueprint, createLensView } from "./Specs";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -39,7 +40,7 @@ function WatchFrameRate({ onSlow }: { onSlow: () => void }) {
 /**
  * Client-only WebGL hero. Owns the shared scroll-progress ref: one ScrollTrigger
  * (scrubbed to the pinned #top track) writes 0..1 into `progress`, which the
- * reactor reads in useFrame. Also drives the DOM overlays via a
+ * specs and the reactor read in useFrame. Also drives the DOM overlays via a
  * CSS var + `data-seg` on the track so text/panels stay in sync without React
  * re-renders. Mounts only after hydration (WebGL can't SSR).
  */
@@ -50,6 +51,7 @@ export default function HeroCanvas({
 }) {
   const progress = useRef(0);
   const [live, setLive] = useState(true);
+  const view = useMemo(() => createLensView(), []);
   // Full sharpness up to 2x; a GPU that can't hold its frame rate steps down.
   const [sharpness, setSharpness] = useState(2);
 
@@ -129,8 +131,11 @@ export default function HeroCanvas({
       </Environment>
 
       <group position={[0, 0.35, 0]}>
-        <Reactor3D progress={progress} />
+        <Reactor3D progress={progress}>
+          <Blueprint progress={progress} view={view} />
+        </Reactor3D>
       </group>
+      <Specs progress={progress} view={view} />
 
       <EffectComposer multisampling={4}>
         {/* Only real light sources are brighter than 1, so only they bloom. */}

@@ -53,7 +53,7 @@ content is REAL, sourced from naramcharan.me.
 - `IntroDashboard.tsx` — **the hero**: pinned `h-[320vh]` track + sticky `h-dvh`
   stage. The 3D reactor is `reactor3d/HeroCanvas` (WebGL, absolute inset-0). A GSAP
   timeline scrubbed on the same `#top` track drives the **DOM overlays** in lockstep:
-  **A 0–28%** at-rest identity block (2026-07-03 recruiter-first pass: "Welcome to
+  **A 0–28%** the 3D specs above the at-rest identity block (2026-07-03 recruiter-first pass: "Welcome to
   the world," is a small eyebrow; NAME at headline scale + readable role line with
   gold OPEN TO INTERNSHIPS + "LET'S DIVE IN", all in flow so nothing overlaps;
   drifts out on scroll); **B 28–74%** the 3D assembly (owned by the canvas) +
@@ -174,9 +174,14 @@ content is REAL, sourced from naramcharan.me.
 ## Motion system (2026-12, user request: "make the animation more", anime.js, inspired by animejs.com)
 Supersedes the "calm motion" / CSS card reveal notes further down. One signature move per
 section, so don't reuse one section's move in another:
-- **Hero** (`IntroDashboard.choreograph`, `HeroDial`, `DotGrid`): letters slide in from
-  alternate sides inside a tick dial (one arc per project, gold = `demo`); on scroll the dial
-  lands on the 3D reactor's rim and hands over, then the name assembles from loose letters.
+- **Hero** (`reactor3d/Specs.tsx`, `IntroDashboard.choreograph`): opens on Stark-style smart
+  glasses. They unfold above the name; through the lenses (and only there) you see a blueprint
+  of the reactor; on scroll they turn round and you fly through a lens, then the parts lock
+  onto the blueprint. Replaced a tick dial + dot waves (2026-12) that the user found too close
+  to animejs.com: don't bring those back to the hero. The user's own early hero (2026-07) also
+  opened on glasses; it was dropped because the model was too crude, not because of the idea.
+  `Blueprint` masks itself per fragment against the live lens shape (`LensView`). Specs are
+  placed by screen fractions, and the text block sits at `pt-[25vh]` to leave them room.
 - **Headings** (`SectionHeading`): tick ruler whose playhead follows the scroll; letters rise.
 - **Projects** (`printCard`): a scan line prints the card, metric counts up, and each preview
   clears in its own order (`CLEAR` in Projects.tsx). Hover rings through the preview cells.

@@ -176,7 +176,7 @@ function coil(half: number, turns: number) {
 }
 
 /** Socket-head screw, hex recess and all. */
-function screw(radius: number) {
+export function screw(radius: number) {
   const head = new THREE.Shape().absarc(0, 0, radius, 0, TAU, false) as THREE.Shape;
   const hex = new THREE.Path();
   for (let i = 0; i <= 6; i++) {
@@ -307,7 +307,7 @@ function engraving() {
  * gas, the colour at the edges. Output is HDR; `uPower` 0 leaves cold glass.
  */
 export type Glow = THREE.ShaderMaterial & { uniforms: { uPower: { value: number } } };
-function glow(color: string, hot = "#d8fbff") {
+export function glow(color: string, hot = "#d8fbff") {
   return new THREE.ShaderMaterial({
     uniforms: {
       uPower: { value: 0 },
