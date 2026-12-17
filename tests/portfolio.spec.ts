@@ -82,6 +82,35 @@ test('mobile reading, dialog layout and reduced motion', async ({ page }) => {
   expect(button!.x + button!.width).toBeLessThanOrEqual(320);
 });
 
+test('entrances finish, restore their text, and never widen a phone page', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const read = () => page.evaluate(() => [...document.querySelectorAll('main h2, main article, #skills li, #how-i-think li, [data-terminal]')].map(element => element.textContent));
+  const still = await read();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // Scroll like a reader, so every section gets to play.
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y <= height; y += 500) {
+    await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
+    await page.waitForTimeout(120);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await expect(page.locator('[data-await]')).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator('#contact a[href^="mailto:"]')).toBeVisible();
+  // Letters are joined again, numbers settled, scrambles resolved.
+  await expect.poll(read, { timeout: 20_000 }).toEqual(still);
+
+  // Turning reduced motion on mid-visit leaves nothing hidden or half-drawn.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('[data-char], [data-word], main [stroke-dashoffset]')).toHaveCount(0);
+  await expect(page.locator('[data-story] p').first()).toHaveCSS('opacity', '1');
+  expect(errors).toEqual([]);
+});
+
 test('armor loads its local model under CSP without script or texture violations', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors: string[] = [];

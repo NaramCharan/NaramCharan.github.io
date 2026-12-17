@@ -1,11 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import Link from "next/link";
+import { animate, scrambleText } from "animejs";
 import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
 import { navLinks, profile } from "@/lib/content";
 import { EASE } from "@/lib/motion";
 import { openDossier } from "@/lib/dossier";
+
+/** Hovering a section link decodes its label. Monospaced, so nothing shifts. */
+function decode(e: PointerEvent<HTMLAnchorElement>) {
+  const label = e.currentTarget.querySelector<HTMLElement>("[data-label]");
+  if (!label || e.pointerType !== "mouse" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  animate(label, {
+    textContent: scrambleText({ text: label.dataset.label, chars: "A-Z", revealRate: 34, settleDuration: 220 }),
+  });
+}
 
 export default function Navbar() {
   const { scrollYProgress } = useScroll();
@@ -91,11 +101,12 @@ export default function Navbar() {
                 <a
                   key={l.href}
                   href={l.href}
+                  onPointerEnter={decode}
                   className={`relative rounded px-3 py-2 mono text-[11px] tracking-[0.2em] transition-colors duration-300 ${
                     isActive ? "text-cyan" : "text-text-dim hover:text-cyan"
                   }`}
                 >
-                  {l.label.toUpperCase()}
+                  <span data-label={l.label.toUpperCase()}>{l.label.toUpperCase()}</span>
                   {isActive && (
                     <motion.span
                       layoutId="nav-active"

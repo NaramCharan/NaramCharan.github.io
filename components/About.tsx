@@ -1,76 +1,81 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useRef } from "react";
+import { createTimeline, stagger } from "animejs";
 import { profile, education, certifications } from "@/lib/content";
-import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
+import { useMotion, type Motion } from "@/lib/useMotion";
 import SectionHeading from "./SectionHeading";
 import OriginHelmet from "./OriginHelmet";
 
-gsap.registerPlugin(ScrollTrigger);
+/**
+ * The story lights up word by word at reading pace as you scroll, the way the
+ * helmet beside it assembles. A light then runs down the certificates and
+ * each one answers as it passes. Both follow the scroll in either direction.
+ */
+function tellStory(m: Motion) {
+  const story = m.root.querySelector<HTMLElement>("[data-story]");
+  const certs = m.root.querySelector<HTMLElement>("[data-certs]");
+  const panel = m.root.querySelector<HTMLElement>("[data-education]");
+  if (!story || !certs || !panel) return;
+
+  const words = [...story.children].flatMap((p) => m.split(p as HTMLElement, { words: true }).words);
+  const lit = new Map(words.map((w) => [w, getComputedStyle(w).color]));
+  const telling = createTimeline({ autoplay: false, defaults: { ease: "linear" } })
+    .add(words, {
+      opacity: [0.45, 1],
+      color: { from: "#22d3ee", to: (w: unknown) => lit.get(w as HTMLElement)!, ease: "inQuad" },
+      duration: 420,
+      delay: stagger(40),
+    })
+    .init();
+
+  const step = 1000 / certifications.length;
+  const run = createTimeline({ autoplay: false, defaults: { ease: "linear" } })
+    .add(m.all("[data-spine]"), { scaleY: [0, 1], duration: 1000 }, 0)
+    .add(m.all("[data-light]"), { top: ["0%", "100%"], duration: 1000 }, 0)
+    .add(m.all("[data-light]"), { opacity: [1, 0], duration: 60 }, 940)
+    .add(m.all("[data-cert-dot]"), { scale: [0, 1], duration: 160, ease: "outBack(3)", delay: stagger(step) }, step * 0.2)
+    // 20px is the page gutter; any more would widen the page on phones.
+    .add(m.all("[data-cert-item]"), { opacity: [0, 1], x: [20, 0], duration: 220, ease: "outCubic", delay: stagger(step) }, 0)
+    .init();
+
+  m.cleanup(() => {
+    telling.revert();
+    run.revert();
+  });
+  // Fully lit as soon as the last line is on screen, so nobody reads ahead of it.
+  m.scrub(story, { start: "top 95%", end: "bottom 88%" }, (p) => telling.seek(p * telling.duration));
+  m.scrub(certs, { start: "top 88%", end: "bottom 78%" }, (p) => run.seek(p * run.duration));
+
+  m.onEnter(panel, () => {
+    m.count(panel.querySelector<HTMLElement>("[data-count]"), { delay: 350, duration: 1800 });
+    m.entrance((tl) => {
+      tl.add(panel, { opacity: [0, 1], y: [40, 0], duration: 1000 }, 0).add(
+        [...panel.children],
+        { opacity: [0, 1], x: [-18, 0], delay: stagger(90) },
+        200,
+      );
+    });
+  });
+}
 
 export default function About() {
-  const reduced = usePrefersReducedMotion();
-  const narrativeRef = useRef<HTMLDivElement>(null);
-  const timelineRef = useRef<HTMLDivElement>(null);
-
-  // Narrative + education panel assemble as the section scrolls into view;
-  // the certifications timeline draws its spine and pops each entry in
-  // sequence. Both scrub with scroll (reversible) rather than firing once,
-  // matching the Projects/Blueprint/Skills pattern.
-  useEffect(() => {
-    const narrative = narrativeRef.current;
-    const timeline = timelineRef.current;
-    if (reduced) return;
-
-    const ctx = gsap.context(() => {
-      if (narrative) {
-        gsap.timeline({
-          scrollTrigger: { trigger: narrative, start: "top 88%", end: "top 45%", scrub: 0.5 },
-        }).from(narrative.querySelectorAll("[data-narrative-part]"), {
-          opacity: 0,
-          y: 18,
-          stagger: 0.12,
-          duration: 0.4,
-        });
-      }
-
-      if (timeline) {
-        const spine = timeline.querySelector<HTMLElement>("[data-spine]");
-        if (spine) spine.style.transformOrigin = "top";
-        const tl = gsap.timeline({
-          scrollTrigger: { trigger: timeline, start: "top 85%", end: "bottom 55%", scrub: 0.5 },
-        });
-        if (spine) tl.from(spine, { scaleY: 0, duration: 0.6 }, 0);
-        tl.from(
-          timeline.querySelectorAll("[data-cert-dot]"),
-          { scale: 0, transformOrigin: "50% 50%", stagger: 0.09, duration: 0.25, ease: "back.out(2)" },
-          0.05
-        ).from(
-          timeline.querySelectorAll("[data-cert-item]"),
-          { opacity: 0, x: -14, stagger: 0.09, duration: 0.35 },
-          0.05
-        );
-      }
-    });
-
-    return () => ctx.revert();
-  }, [reduced]);
+  const ref = useRef<HTMLDivElement>(null);
+  useMotion(ref, tellStory);
 
   return (
     <section id="about" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-16 sm:px-6 sm:py-28">
       <SectionHeading index="03" title="Origin Story" />
 
       {/* Row 1 — the story, with the helmet it opens with assembling beside it */}
-      <div ref={narrativeRef}>
+      <div ref={ref}>
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-5">
           <div className="lg:col-span-3">
             {/* max-w-[62ch]: lines were running 82–85 characters at the smallest
                 body size on the longest read on the page. */}
-            <div className="max-w-[62ch] space-y-5 text-[17px] leading-relaxed text-text-muted">
+            <div data-story className="max-w-[62ch] space-y-5 text-[17px] leading-relaxed text-text-muted">
               {profile.about.map((para, i) => (
-                <p key={i} data-narrative-part className={i === 0 ? "text-text" : undefined}>
+                <p key={i} className={i === 0 ? "text-text" : undefined}>
                   {para}
                 </p>
               ))}
@@ -85,7 +90,7 @@ export default function About() {
         <div className="mt-12 grid grid-cols-1 gap-12 lg:grid-cols-5">
           <div className="lg:col-span-3">
             {/* Education panel */}
-            <div data-narrative-part className="rounded-xl border border-line bg-surface/50 p-6">
+            <div data-education className="rounded-xl border border-line bg-surface/50 p-6">
               <div className="mb-3 mono text-[10px] tracking-[0.3em] text-gold">
                 EDUCATION
               </div>
@@ -101,7 +106,7 @@ export default function About() {
                   <div className="mono text-[9px] tracking-[0.2em] text-text-dim">
                     CGPA AVERAGE
                   </div>
-                  <div className="mono text-2xl font-bold text-cyan glow-cyan">
+                  <div data-count className="mono text-2xl font-bold text-cyan glow-cyan">
                     {education.cgpa}
                   </div>
                 </div>
@@ -116,7 +121,7 @@ export default function About() {
           </div>
 
           {/* Certifications timeline */}
-          <div ref={timelineRef} className="lg:col-span-2">
+          <div data-certs className="lg:col-span-2">
             <div className="mb-4 mono text-[10px] tracking-[0.3em] text-gold">
               CERTIFICATIONS
             </div>
@@ -126,6 +131,11 @@ export default function About() {
                 data-spine
                 aria-hidden
                 className="absolute left-0 top-0 h-full w-px origin-top bg-gradient-to-b from-cyan/70 via-line to-transparent"
+              />
+              <span
+                data-light
+                aria-hidden
+                className="absolute -left-[3px] top-0 h-10 w-[7px] -translate-y-full rounded-full bg-gradient-to-b from-transparent via-cyan/40 to-cyan-bright opacity-0 blur-[1px]"
               />
               {certifications.map((c) => (
                 <div key={c.name} data-cert-item className="relative">

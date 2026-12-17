@@ -1,0 +1,69 @@
+import { projects } from "@/lib/content";
+
+/**
+ * The instrument dial around the hero name: a tick ring with a second hand,
+ * and one outer arc per project (gold = deployed). It closes into the arc
+ * reactor as the visitor scrolls.
+ *
+ * Markup only. IntroDashboard animates the `hd-*` classes. Coordinates are
+ * rounded so server and client agree.
+ */
+const TICKS = 120;
+const STEP = 360 / TICKS;
+const TRAIL = 18;
+const R = 190;
+const GAP = 5;
+
+const arcs = projects.map((p, i) => {
+  const span = 360 / projects.length;
+  const point = (deg: number) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(R * Math.cos(a)).toFixed(2)} ${(R * Math.sin(a)).toFixed(2)}`;
+  };
+  return {
+    id: p.id,
+    live: !!p.demo,
+    d: `M${point(i * span + GAP / 2)} A${R} ${R} 0 0 1 ${point((i + 1) * span - GAP / 2)}`,
+  };
+});
+
+export default function HeroDial() {
+  return (
+    <div aria-hidden className="hd-frame pointer-events-none absolute inset-0 flex items-center justify-center">
+      <svg viewBox="-200 -200 400 400" className="hd-dial size-[clamp(620px,80vh,700px)] shrink-0 overflow-visible">
+        <g fill="none" strokeLinecap="round">
+          {arcs.map((a) => (
+            <path
+              key={a.id}
+              className="hd-arc"
+              d={a.d}
+              stroke={a.live ? "var(--color-gold)" : "var(--color-cyan)"}
+              strokeWidth={a.live ? 2.4 : 1.6}
+              opacity={a.live ? 0.95 : 0.6}
+            />
+          ))}
+        </g>
+        <g stroke="var(--color-cyan)" strokeWidth="0.8">
+          {Array.from({ length: TICKS }, (_, i) => (
+            <g key={i} transform={`rotate(${i * STEP})`} opacity={i % 10 === 0 ? 0.7 : 0.32}>
+              <line className="hd-tick" y1="-182" y2={i % 10 === 0 ? "-171" : "-176"} />
+            </g>
+          ))}
+        </g>
+        {/* The second hand: a lit run of ticks that steps round the ring. */}
+        <g className="hd-hand" stroke="var(--color-cyan-bright)" strokeWidth="1.1">
+          {Array.from({ length: TRAIL }, (_, i) => (
+            <line
+              key={i}
+              y1="-183"
+              y2={i === 0 ? "-168" : "-174"}
+              transform={`rotate(${-i * STEP})`}
+              stroke={i === 0 ? "var(--color-gold)" : undefined}
+              opacity={((1 - i / TRAIL) ** 1.6).toFixed(3)}
+            />
+          ))}
+        </g>
+      </svg>
+    </div>
+  );
+}
