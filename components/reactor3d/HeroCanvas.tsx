@@ -5,6 +5,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import { EffectComposer, Bloom, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { BlendFunction, ToneMappingMode } from "postprocessing";
+import type { Group } from "three";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Reactor3D from "./Reactor3D";
@@ -52,6 +53,7 @@ export default function HeroCanvas({
   const progress = useRef(0);
   const [live, setLive] = useState(true);
   const view = useMemo(() => createLensView(), []);
+  const stage = useRef<Group>(null);
   // Full sharpness up to 2x; a GPU that can't hold its frame rate steps down.
   const [sharpness, setSharpness] = useState(2);
 
@@ -130,12 +132,12 @@ export default function HeroCanvas({
         <Lightformer intensity={0.5} color="#b9dbe8" position={[0, 1.5, 10]} scale={[14, 8, 1]} />
       </Environment>
 
-      <group position={[0, 0.35, 0]}>
+      <group ref={stage} position={[0, 0.35, 0]}>
         <Reactor3D progress={progress}>
           <Blueprint progress={progress} view={view} />
         </Reactor3D>
       </group>
-      <Specs progress={progress} view={view} />
+      <Specs progress={progress} view={view} stage={stage} />
 
       <EffectComposer multisampling={4}>
         {/* Only real light sources are brighter than 1, so only they bloom. */}

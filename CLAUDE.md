@@ -53,7 +53,7 @@ content is REAL, sourced from naramcharan.me.
 - `IntroDashboard.tsx` — **the hero**: pinned `h-[320vh]` track + sticky `h-dvh`
   stage. The 3D reactor is `reactor3d/HeroCanvas` (WebGL, absolute inset-0). A GSAP
   timeline scrubbed on the same `#top` track drives the **DOM overlays** in lockstep:
-  **A 0–28%** the 3D specs above the at-rest identity block (2026-07-03 recruiter-first pass: "Welcome to
+  **A 0–28%** the full-screen specs with the identity block on the left lens (2026-07-03 recruiter-first pass: "Welcome to
   the world," is a small eyebrow; NAME at headline scale + readable role line with
   gold OPEN TO INTERNSHIPS + "LET'S DIVE IN", all in flow so nothing overlaps;
   drifts out on scroll); **B 28–74%** the 3D assembly (owned by the canvas) +
@@ -177,13 +177,16 @@ section, so don't reuse one section's move in another:
 - **Hero** (`reactor3d/Specs.tsx`, `IntroDashboard.choreograph`): opens on the E.D.I.T.H.
   glasses. Modelled on how they look on screen (the user asked for this specifically): soft-square
   blue lenses, chunky even black rims, thin straight bar just above them, wire arms with teardrop
-  tips, gold nose pads. Not aviators, no light strips. They unfold above the name; through the lenses (and only there) you see a blueprint
-  of the reactor; on scroll they turn round and you fly through a lens, then the parts lock
-  onto the blueprint. Replaced a tick dial + dot waves (2026-12) that the user found too close
-  to animejs.com: don't bring those back to the hero. The user's own early hero (2026-07) also
-  opened on glasses; it was dropped because the model was too crude, not because of the idea.
-  `Blueprint` masks itself per fragment against the live lens shape (`LensView`). Specs are
-  placed by screen fractions, and the text block sits at `pt-[25vh]` to leave them room.
+  tips, gold nose pads. Not aviators, no light strips. **You are wearing them**
+  (user request: "whole screen, like an illusion"): the frame comes down over the view and fills
+  the screen, identity on the left lens, the reactor's blueprint hanging behind the right one. On
+  scroll you go through the right lens and the parts lock onto the blueprint. Screens narrower
+  than 11:10 look through a single lens. `lib/lensLayout.ts` is the one source for where the
+  lenses sit: the 3D frame and the DOM text both read it, then Specs moves the text with the glass
+  (`--lens-x/y/k`). The text block is a size container, so it drops chips, then the greeting, on
+  short screens. `Blueprint` masks itself per fragment against the live lens shape (`LensView`).
+  Keep the frame still at rest so the text stays readable. Don't go back to small glasses above
+  the name, or to the tick dial + dot waves (too close to animejs.com for the user).
 - **Headings** (`SectionHeading`): tick ruler whose playhead follows the scroll; letters rise.
 - **Projects** (`printCard`): a scan line prints the card, metric counts up, and each preview
   clears in its own order (`CLEAR` in Projects.tsx). Hover rings through the preview cells.

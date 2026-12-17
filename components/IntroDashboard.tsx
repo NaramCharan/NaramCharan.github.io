@@ -8,6 +8,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { animate, createTimeline, random, scrambleText, stagger } from "animejs";
 import { profile, projects } from "@/lib/content";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
+import { lensLayout } from "@/lib/lensLayout";
 import { useMotion, type Motion } from "@/lib/useMotion";
 import ArcReactorStatic from "./ArcReactorStatic";
 import HeroHud from "./HeroHud";
@@ -84,7 +85,7 @@ const within = (p: number, from: number, to: number) => Math.min(1, Math.max(0, 
  * The anime.js half of the hero (GSAP still scrubs the plain fades):
  *
  *   load   · letters slide in from alternate sides and lock, like the plates
- *            of the suit, while the 3D specs unfold above them
+ *            of the suit, while the 3D specs come down over your view
  *   scroll · once the reactor is built, the name returns as loose letters that
  *            assemble the same way
  */
@@ -158,8 +159,8 @@ function choreograph(m: Motion) {
  * assembles while a GSAP timeline (scrubbed on the same #top track) drives the
  * DOM overlays in lockstep:
  *
- *   A (0–28%)  · the 3D specs above the identity → text fades, the specs turn
- *                and you fly through a lens (reactor3d/Specs.tsx)
+ *   A (0–28%)  · you are wearing the specs, identity on the left lens →
+ *                you go through the right one (reactor3d/Specs.tsx)
  *   B (28–74%) · the 3D assembly, onto its blueprint + code streams
  *   C (74–100%)· identity in, quote "types" on, HUD panels stagger in
  *
@@ -199,6 +200,25 @@ export default function IntroDashboard() {
   const trackRef = useRef<HTMLElement>(null);
   useMotion(trackRef, choreograph);
 
+  // Fit the text to its lens; Specs.tsx moves it from there (--lens-*).
+  const lensRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = lensRef.current;
+    const stage = el?.parentElement;
+    if (!el || !stage) return;
+    const fit = () => {
+      const { panel } = lensLayout(stage.clientWidth, stage.clientHeight);
+      el.style.left = `${panel.x - panel.width / 2}px`;
+      el.style.top = `${panel.y - panel.height / 2}px`;
+      el.style.width = `${panel.width}px`;
+      el.style.height = `${panel.height}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, [reduced]);
+
   useLayoutEffect(() => {
     const track = trackRef.current;
     if (!track || reduced) return;
@@ -210,7 +230,7 @@ export default function IntroDashboard() {
       });
       // positions below are in scroll-fraction terms; pad total to ~1 at the end.
       tl.to(".ia-hint", { autoAlpha: 0, duration: 0.05 }, 0.03)
-        .to(".ia-welcome", { autoAlpha: 0, y: 40, duration: 0.1, ease: "power1.in" }, 0.05)
+        .to(".ia-welcome", { autoAlpha: 0, duration: 0.07, ease: "power1.in" }, 0.07)
         .fromTo(".ia-code", { autoAlpha: 0 }, { autoAlpha: 0.55, duration: 0.08 }, 0.3)
         // each code line streams in on its own beat (container caps opacity)
         .fromTo(
@@ -272,21 +292,14 @@ export default function IntroDashboard() {
         {/* Segment A — at-rest identity: name + role at headline scale, no scroll needed */}
         {!reduced && (
           <div
-            // Sits below centre: the specs hold the space above (Specs.tsx
-            // places them by the same screen fractions).
-            className="ia-welcome pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-6 pt-[25vh]"
+            ref={lensRef}
+            className="pointer-events-none absolute z-20 [container-type:size]"
+            style={{ transform: "translate(var(--lens-x, 0px), var(--lens-y, 0px)) scale(var(--lens-k, 1))" }}
           >
-            {/* The load sequence animates [data-boot] children, so GSAP keeps
-                sole ownership of .ia-welcome's own transform/opacity. */}
-            <div
-              aria-hidden
-              className="hero-aura absolute left-1/2 top-[62%] h-[520px] w-[min(92vw,820px)] -translate-x-1/2 -translate-y-1/2"
-            />
-            <div
-              className="par-layer relative flex flex-col items-center gap-2.5 text-center"
-              style={{ "--par-m": 6 } as React.CSSProperties}
-            >
-              <p data-boot="hello" className="text-sm tracking-wide text-cyan/90 sm:text-base">
+            {/* The load sequence animates [data-boot] children; GSAP owns
+                .ia-welcome's opacity; the wrapper above follows the glass. */}
+            <div className="ia-welcome flex h-full flex-col items-center justify-center gap-[clamp(6px,2.4cqh,12px)] text-center">
+              <p data-boot="hello" className="text-sm tracking-wide text-cyan sm:text-base [@container(max-height:260px)]:hidden">
                 Welcome to the world,
               </p>
               <p
@@ -294,18 +307,18 @@ export default function IntroDashboard() {
                 // font-display: this is a <p>, so without it the name renders in
                 // Sora here but Space Grotesk in segment C — one hero, one name,
                 // two typefaces.
-                className="font-display text-balance text-5xl font-semibold tracking-tight text-hero-gradient sm:text-6xl lg:text-7xl"
+                className="font-display whitespace-nowrap text-[clamp(36px,14.4cqw,84px)] font-semibold leading-[1.05] tracking-tight text-hero-gradient"
               >
                 {profile.name}
               </p>
-              <p data-boot="role" className="text-sm tracking-wide text-text sm:text-base">
-                ML ENGINEER · 3RD-YEAR CS ·{" "}
+              <p data-boot="role" className="text-[clamp(13px,5cqw,16px)] tracking-wide text-text">
+                <span className="whitespace-nowrap">ML ENGINEER · 3RD-YEAR CS ·</span>{" "}
                 <span className="whitespace-nowrap text-gold">OPEN TO INTERNSHIPS</span>
               </p>
               {/* Proof, at rest. These numbers used to sit three viewport
                   scrolls away behind the assembly; LET'S DIVE IN moved into
                   the scroll-hint stack so the two can't collide. */}
-              <ul className="mono mt-2 flex flex-wrap items-center justify-center gap-2 text-[10px] tracking-[0.14em] sm:text-[11px]">
+              <ul className="mono mt-1 flex max-w-[95%] flex-wrap [@container(max-height:300px)]:hidden items-center justify-center gap-2 text-[10px] tracking-[0.14em] sm:text-[11px]">
                 {/* Counted, not typed — this line read "5 SHIPPED" for a while
                     after the project list changed underneath it. */}
                 <li data-boot="chip" className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
@@ -320,13 +333,13 @@ export default function IntroDashboard() {
                 </li>
               </ul>
               {/* Project access stays visible before the scroll sequence starts. */}
-              <div data-boot="cta" className="mt-5 flex flex-col items-center gap-4 sm:flex-row">
+              <div data-boot="cta" className="mt-2 flex flex-col items-center gap-[clamp(8px,3cqh,16px)]">
                 <a href="#projects" className="pointer-events-auto inline-flex min-h-12 items-center rounded-md border border-cyan/50 bg-cyan/15 px-6 text-base font-medium text-cyan-bright">View Projects →</a>
                 <Link
                   href="/armor/"
-                  className="pointer-events-auto group mono inline-flex items-center gap-2 text-[10px] tracking-[0.3em] text-gold/80 transition-colors hover:text-gold sm:text-[11px]"
+                  className="pointer-events-auto group mono inline-flex items-center gap-2 text-[10px] tracking-[0.3em] text-gold sm:text-[11px] [@container(max-height:260px)]:hidden"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-gold/80 group-hover:bg-gold" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-gold" />
                   PROJECT AEGIS — WATCH THE FULL BUILD
                   <span className="transition-transform duration-300 group-hover:translate-x-0.5">→</span>
                 </Link>
@@ -413,15 +426,15 @@ export default function IntroDashboard() {
         {/* Header + scroll hint (sits below the always-visible navbar) */}
         <div
           className="pointer-events-none absolute left-1/2 top-[74px] z-20 -translate-x-1/2 whitespace-nowrap mono text-[10px] tracking-[0.5em] text-cyan/70"
-          // Gone before the reactor rises to park where this label sits.
-          style={{ opacity: "calc((0.84 - var(--p, 0)) * 12)" }}
+          // Only while the reactor builds: the glasses, then the reactor, need the room.
+          style={{ opacity: "min(calc((var(--p, 0) - 0.32) * 12), calc((0.84 - var(--p, 0)) * 12))" }}
         >
           J.A.R.V.I.S // MARK XLII
         </div>
         {!reduced && (
-          <div className="ia-hint pointer-events-none absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
+          <div className="ia-hint pointer-events-none absolute bottom-6 left-1/2 [@media(max-aspect-ratio:11/10)]:bottom-2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
             <span className="mono text-[11px] tracking-[0.35em] text-cyan sm:text-xs">LET&apos;S DIVE IN</span>
-            <span className="mono text-[9px] tracking-[0.35em] text-cyan/60 [@media(max-height:740px)]:hidden">SCROLL TO PUT THEM ON</span>
+            <span className="mono text-[9px] tracking-[0.35em] text-cyan/60 hidden min-[1400px]:block">SCROLL TO LOOK CLOSER</span>
             <svg viewBox="0 0 24 24" className="h-4 w-4 animate-bounce text-cyan/70" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
               <path d="M12 5v14M5 12l7 7 7-7" strokeLinecap="round" strokeLinejoin="round" />
             </svg>

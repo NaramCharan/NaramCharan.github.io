@@ -7,6 +7,7 @@ import { createTimeline } from "animejs";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { lensLayout, LENS } from "@/lib/lensLayout";
 import { glow, screw } from "./parts";
 
 /**
@@ -15,21 +16,20 @@ import { glow, screw } from "./parts";
  * rims, a thin straight bar floating above, wire arms with teardrop tips and
  * gold nose pads. The display is drawn for this site, not taken from the film.
  *
- *   load    · they rise and unfold above the name, and the lenses switch on
- *   rest    · through the lenses you can see what isn't there without them: a
- *             blueprint of the reactor, hanging in the space behind
- *   scroll  · they turn round, the arms come past you, and you fly through a
- *             lens, which is to say you put them on
+ *   load    · the frame comes down over your view, as if someone put them on
+ *             you, and the lenses switch on
+ *   rest    · they fill the screen: your details on the left lens (DOM text,
+ *             placed by lib/lensLayout), the reactor's blueprint through the right
+ *   scroll  · you look towards the blueprint and go through that lens
  *   after   · the blueprint fills the view and the real parts lock onto it
  *
  * Built in code; no model file.
  */
 
-const CX = 0.9; // lens centre, from the bridge
+const CX = LENS.x; // lens centre, from the bridge
 const BEND = 0.05; // how far the front wraps round the face
-const WIDTH = 3.5; // across both hinges
 const ARM = 2.5;
-const RIM = 0.1;
+const RIM = LENS.rim;
 const HINGE = { x: 1.735, y: 0.25, z: -0.2 };
 
 const win = (p: number, a: number, b: number) => Math.min(1, Math.max(0, (p - a) / (b - a)));
@@ -40,9 +40,9 @@ const lerp = THREE.MathUtils.lerp;
 export type LensView = {
   uInverse: { value: THREE.Matrix4 };
   uMask: { value: THREE.Texture };
-  /** 1 when the lenses face you, 0 side-on, where there is no glass to look through. */
-  uFacing: { value: number };
   uOpen: { value: number };
+  /** Blueprint strength: held back while text sits in front of it. */
+  uDim: { value: number };
 };
 
 /* ── geometry ─────────────────────────────────────────────────────── */
@@ -56,7 +56,7 @@ const OUTLINE = new THREE.CatmullRomCurve3(
   ].map(([x, y]) => new THREE.Vector3(x, y, 0)),
   true,
   "centripetal",
-).getSpacedPoints(176).slice(0, -1);
+).getSpacedPoints(288).slice(0, -1);
 
 /** Outline pushed outward (or in, when negative). */
 const offset = (by: number) =>
@@ -145,7 +145,7 @@ function edgeLight(side: number) {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line, true), 240, 0.0055, 8, true);
 }
 
-/** Gently domed lens, deep blue at the top fading to clear sky. UVs are flat-on, for the readout. */
+/** Gently domed lens, deep blue at the top fading to clear sky. UVs are flat-on and read from behind, where you are. */
 function lens(side: number) {
   const RINGS = 14;
   const edge = mirror(OUTLINE.map((p) => new THREE.Vector2(p.x, p.y)), side);
@@ -161,7 +161,7 @@ function lens(side: number) {
     const k = r / RINGS;
     edge.forEach((p, i) => {
       position.push(side * CX + p.x * k, p.y * k, 0.055 * (1 - k * k));
-      uv.push((p.x * k) / 1.5 + 0.5, (p.y * k) / 1.5 + 0.5);
+      uv.push(0.5 - (p.x * k) / 1.5, (p.y * k) / 1.5 + 0.5);
       c.lerpColors(low, top, THREE.MathUtils.smoothstep(p.y * k, -0.45, 0.5));
       color.push(c.r, c.g, c.b);
       if (!r) return;
@@ -180,7 +180,7 @@ function lens(side: number) {
 }
 
 const tube = (points: [number, number, number][], radius: number) =>
-  new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), 40, radius, 16);
+  new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), 180, radius, 24);
 
 /** Wire arm: slightly flattened at the hinge, then a long curve to a teardrop tip. */
 function arm() {
@@ -218,7 +218,7 @@ function buildSpecs() {
         // End piece: out of the rim, round the corner, into the hinge
         tube([[s * 1.6, HINGE.y, -0.13], [s * 1.69, HINGE.y, -0.12], [s * 1.73, HINGE.y, -0.15], [s * HINGE.x, HINGE.y, HINGE.z]], 0.027),
         // Nose pad arms
-        tube([[s * 0.235, 0.06, -0.06], [s * 0.2, 0.05, -0.13], [s * 0.175, -0.04, -0.15], [s * 0.19, -0.12, -0.14]], 0.011),
+        tube([[s * 0.235, 0.06, -0.04], [s * 0.232, 0.055, -0.1], [s * 0.2, 0.02, -0.145], [s * 0.178, -0.05, -0.152], [s * 0.19, -0.12, -0.14]], 0.011),
       ]),
     ])!,
     nose: both((s) => new THREE.SphereGeometry(1, 28, 20).scale(0.042, 0.1, 0.02).rotateZ(s * 0.22).rotateY(s * 0.75).translate(s * 0.18, -0.15, -0.14)),
@@ -237,6 +237,9 @@ function sheet(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, font:
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
   const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono-face") || "monospace";
+  // On black: white on clear loses its soft edges when only red is read.
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = ctx.fillStyle = "#fff";
   ctx.lineCap = "round";
   draw(ctx, (px) => `600 ${px}px ${mono}`);
@@ -252,66 +255,32 @@ function line(ctx: CanvasRenderingContext2D, points: [number, number][], close =
   ctx.stroke();
 }
 
-/** What each lens shows: the glasses have found something, and it's behind them. */
+/** What the glass itself shows: a header on both, and on the right what it has found. */
 const readout = (side: number) =>
-  sheet(1024, 1024, (ctx, font) => {
-    const arc = (r: number, from: number, to: number, w: number) => {
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.arc(512, 512, r, from * Math.PI, to * Math.PI);
-      ctx.stroke();
-    };
-    const radial = (r0: number, r1: number, n: number, w: number, skip: (i: number) => boolean) => {
-      ctx.lineWidth = w;
-      for (let i = 0; i < n; i++) {
-        if (skip(i)) continue;
-        const a = (i / n) * Math.PI * 2;
-        line(ctx, [[512 + Math.cos(a) * r0, 512 + Math.sin(a) * r0], [512 + Math.cos(a) * r1, 512 + Math.sin(a) * r1]]);
-      }
-    };
+  sheet(2048, 2048, (ctx, font) => {
+    ctx.scale(2, 2);
     ctx.textAlign = "center";
-    ctx.translate(0, side < 0 ? -96 : -56); // clear of the blueprint showing through below
-    if (side < 0) {
-      // Panel with clipped corners, name on top, what it sees below.
-      ctx.lineWidth = 3;
-      line(ctx, [[232, 372], [262, 342], [400, 342]]);
-      line(ctx, [[624, 342], [762, 342], [792, 372], [792, 640], [762, 670], [262, 670], [232, 640], [232, 372]]);
-      ctx.font = font(34);
-      ctx.fillText("E.D.I.T.H.", 512, 354);
-      ctx.font = font(26);
-      ctx.fillText("TARGET", 512, 462);
-      ctx.font = font(62);
-      ctx.fillText("ARC REACTOR", 512, 532);
-      ctx.lineWidth = 9;
-      ctx.lineCap = "butt";
-      for (let i = 0; i < 24; i++) {
-        ctx.globalAlpha = i < 17 ? 1 : 0.28;
-        line(ctx, [[328 + i * 16, 586], [328 + i * 16, 608]]);
-      }
-      ctx.globalAlpha = 1;
-      return;
-    }
-    radial(212, 226, 60, 3, (i) => i % 15 < 3 || i % 15 > 12);
-    arc(196, 0.06, 0.44, 5);
-    arc(196, 0.56, 0.94, 5);
-    arc(196, 1.06, 1.44, 5);
-    arc(196, 1.56, 1.94, 5);
-    arc(150, 0, 2, 2);
-    arc(118, 1.1, 1.62, 12);
-    arc(118, 0.1, 0.36, 12);
     ctx.lineWidth = 3;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(ctx, [[512 + dx * 30, 512 + dy * 30], [512 + dx * 84, 512 + dy * 84]]);
-    ctx.beginPath();
-    ctx.arc(512, 512, 7, 0, 7);
-    ctx.fill();
+    for (const [x, y, dx, dy] of [[124, 196, 1, 1], [900, 196, -1, 1], [150, 828, 1, -1], [874, 828, -1, -1]]) {
+      line(ctx, [[x + 46 * dx, y], [x, y], [x, y + 46 * dy]]);
+    }
+    ctx.font = font(22);
+    ctx.fillText("E.D.I.T.H.", 512, 204);
+    line(ctx, [[392, 196], [424, 196]]);
+    line(ctx, [[600, 196], [632, 196]]);
+    if (side > 0) return;
+    ctx.fillText("TARGET  ARC REACTOR", 512, 812);
+    ctx.lineWidth = 6;
+    ctx.lineCap = "butt";
+    for (let i = 0; i < 20; i++) {
+      ctx.globalAlpha = i < 14 ? 1 : 0.3;
+      line(ctx, [[398 + i * 12, 828], [398 + i * 12, 840]]);
+    }
   });
 
 /** Both lens shapes, for "can you see this point through the glass?" Covers 4 x 2 units. */
 const lensMask = () =>
   sheet(1024, 512, (ctx) => {
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, 1024, 512);
-    ctx.fillStyle = "#fff";
     for (const side of SIDES) {
       ctx.beginPath();
       OUTLINE.forEach((p) => ctx.lineTo(((side * (CX + p.x)) / 4 + 0.5) * 1024, (0.5 - p.y / 2) * 512));
@@ -324,7 +293,7 @@ export function createLensView(): LensView {
   // Sampled at computed positions, where the GPU would pick the wrong mip.
   mask.generateMipmaps = false;
   mask.minFilter = THREE.LinearFilter;
-  return { uInverse: { value: new THREE.Matrix4() }, uMask: { value: mask }, uFacing: { value: 1 }, uOpen: { value: 0 } };
+  return { uInverse: { value: new THREE.Matrix4() }, uMask: { value: mask }, uOpen: { value: 0 }, uDim: { value: 1 } };
 }
 
 const PLAN = 5.6; // world size of the blueprint
@@ -402,7 +371,7 @@ export function Blueprint({ progress, view }: { progress: React.RefObject<number
           }`,
         fragmentShader: /* glsl */ `
           uniform sampler2D uPlan; uniform sampler2D uMask; uniform mat4 uInverse;
-          uniform float uOpen; uniform float uFacing; uniform float uPower; uniform float uTime;
+          uniform float uOpen; uniform float uPower; uniform float uTime;
           varying vec2 vUv; varying vec3 vWorld;
           void main() {
             vec3 eye = (uInverse * vec4(cameraPosition, 1.0)).xyz;
@@ -415,7 +384,7 @@ export function Blueprint({ progress, view }: { progress: React.RefObject<number
             float r = length(vUv - 0.5) * 2.0;
             float sweep = smoothstep(0.1, 0.0, abs(r - fract(uTime * 0.16) * 1.3));
             vec3 col = vec3(0.07, 0.58, 0.95) * ink * (0.75 + sweep * 2.2);
-            gl_FragColor = vec4(col * max(seen * uFacing, uOpen) * uPower, 1.0);
+            gl_FragColor = vec4(col * max(seen, uOpen) * uPower, 1.0);
           }`,
       }),
     [view],
@@ -429,7 +398,7 @@ export function Blueprint({ progress, view }: { progress: React.RefObject<number
   );
   useFrame(({ clock }) => {
     material.uniforms.uTime.value = clock.elapsedTime;
-    material.uniforms.uPower.value = smooth(win(clock.elapsedTime, 1.4, 2.4)) * (1 - win(progress.current ?? 0, 0.46, 0.64));
+    material.uniforms.uPower.value = view.uDim.value * smooth(win(clock.elapsedTime, 1.2, 2.2)) * (1 - win(progress.current ?? 0, 0.46, 0.64));
   });
   return (
     <mesh material={material} position-z={0.5}>
@@ -461,7 +430,14 @@ const readoutMaterial = (texture: THREE.Texture) =>
       }`,
   });
 
-export default function Specs({ progress, view }: { progress: React.RefObject<number>; view: LensView }) {
+type Props = {
+  progress: React.RefObject<number>;
+  view: LensView;
+  /** Holds the reactor and its blueprint; slid so they start out behind the right lens. */
+  stage: React.RefObject<THREE.Group | null>;
+};
+
+export default function Specs({ progress, view, stage }: Props) {
   const geo = useMemo(() => buildSpecs(), []);
   const mat = useMemo(() => {
     const metal = (o: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ metalness: 1, ...o });
@@ -469,7 +445,8 @@ export default function Specs({ progress, view }: { progress: React.RefObject<nu
       // Black acetate: no metal in it, all of its shape comes from the gloss.
       rim: new THREE.MeshPhysicalMaterial({ color: "#12161c", metalness: 0, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.7 }),
       wire: metal({ color: "#c9d3da", roughness: 0.22 }),
-      gold: metal({ color: "#f0b45a", roughness: 0.38, emissive: "#8a4d08", emissiveIntensity: 0.3 }),
+      // Satin, so it doesn't turn green where it catches the cyan light.
+      gold: metal({ color: "#f0a860", roughness: 0.58, envMapIntensity: 0.55, emissive: "#9a5a12", emissiveIntensity: 0.4 }),
       tint: new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.06, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, emissive: "#12307c", emissiveIntensity: 0.25 }),
       // Reflections on their own layer, so clear glass can still mirror the studio lights.
       coat: new THREE.MeshPhysicalMaterial({ color: "#7f9fe0", metalness: 1, roughness: 0.2, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
@@ -489,76 +466,76 @@ export default function Specs({ progress, view }: { progress: React.RefObject<nu
   );
 
   const specs = useRef<THREE.Group>(null);
-  const arms = useRef<(THREE.Group | null)[]>([]);
-
-  // Load sequence: rise, unfold one arm then the other, switch on.
-  const entry = useRef({ rise: 0, left: 0, right: 0, boot: 0 });
+  const entry = useRef({ on: 0, boot: 0 });
   useEffect(() => {
     const tl = createTimeline()
-      .add(entry.current, { rise: [0, 1], duration: 1500, ease: "outExpo" }, 0)
-      .add(entry.current, { left: [0, 1], duration: 900, ease: "outBack(1.15)" }, 350)
-      .add(entry.current, { right: [0, 1], duration: 900, ease: "outBack(1.15)" }, 520)
-      .add(entry.current, { boot: [0, 1], duration: 1000, ease: "inOutQuad" }, 1250);
+      .add(entry.current, { on: [0, 1], duration: 1500, ease: "outExpo" }, 0)
+      .add(entry.current, { boot: [0, 1], duration: 900, ease: "inOutQuad" }, 700);
     return () => {
       tl.cancel();
     };
   }, []);
-
-  const scratch = useMemo(() => ({ lens: new THREE.Vector3(), worn: new THREE.Vector3(), euler: new THREE.Euler() }), []);
 
   useFrame(({ clock, camera, size }) => {
     const g = specs.current;
     if (!g) return;
     const p = progress.current ?? 0;
     const t = clock.elapsedTime;
-    const e = entry.current;
+    const { on, boot } = entry.current;
+    const fit = lensLayout(size.width, size.height);
 
-    // Sized and placed by the screen, so the name below always has room.
-    const restZ = 2.2;
-    const high = 2 * (camera.position.z - restZ) * Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2));
-    const scale = Math.min(0.57 * high, (0.84 * high * size.width) / size.height) / WIDTH;
+    // World size of one CSS pixel at distance d is 2·d·tan / height.
+    const tan = Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2));
+    const rest = 3;
+    const px = (2 * rest * tan) / size.height;
+    const scale = fit.unit * px;
+    const x0 = (fit.x - size.width / 2) * px;
+    const y0 = (size.height / 2 - fit.y) * px;
+    // The lens you go through: the right one, or the only one on a phone.
+    const lensAt = fit.solo ? -CX : CX;
 
-    const turn = smooth(win(p, 0.03, 0.2));
-    const through = win(p, 0.14, 0.34) ** 2;
-    const still = 1 - turn;
+    const look = smooth(win(p, 0.02, 0.2));
+    const through = win(p, 0.08, 0.3) ** 2;
+    const distance = lerp(lerp(0.75, rest, on), -0.4, through);
+    g.scale.setScalar(scale);
+    g.position.set(lerp(x0, -lensAt * scale, look), lerp(y0, 0, look) + (1 - on) * 1.1, camera.position.z - distance);
+    g.rotation.set((1 - on) * 0.5, Math.PI, 0); // worn: the arms come back past you
 
-    scratch.euler.set(
-      (0.1 + Math.sin(t * 0.37) * 0.04) * still + (1 - e.rise) * 1.1,
-      lerp(-0.32 + Math.sin(t * 0.5) * 0.16, Math.PI, turn),
-      Math.sin(turn * Math.PI) * 0.2 + Math.sin(t * 0.43) * 0.015 * still,
-    );
-    g.rotation.copy(scratch.euler);
-    g.scale.setScalar(scale * lerp(0.6, 1, e.rise));
+    // The text is stuck to the glass: same movement, same growth.
+    const grow = rest / Math.max(0.05, distance);
+    const track = document.getElementById("top");
+    if (track && on > 0.999 && p < 0.2) {
+      const toPx = (world: number) => (world * grow) / px;
+      const panelX = g.position.x - CX * scale;
+      track.style.setProperty("--lens-x", `${(size.width / 2 + toPx(panelX) - fit.panel.x).toFixed(1)}px`);
+      track.style.setProperty("--lens-y", `${(size.height / 2 - toPx(g.position.y - LENS.drop * scale) - fit.panel.y).toFixed(1)}px`);
+      track.style.setProperty("--lens-k", grow.toFixed(4));
+    }
 
-    // Put one lens on the camera's axis, then bring it past the camera.
-    scratch.lens.set(CX, 0, -BEND * CX * CX).multiplyScalar(scale).applyEuler(scratch.euler);
-    const z = lerp(restZ, 3.6, turn) + through * (camera.position.z + 0.5 - 3.6);
-    scratch.worn.set(-scratch.lens.x, lerp(0.35, 0, through) - scratch.lens.y, z - scratch.lens.z);
-    g.position.set(0, high * 0.225 - (1 - e.rise) * 0.9 + Math.sin(t * 0.6) * 0.02 * still, restZ);
-    g.position.lerp(scratch.worn, turn);
+    // Hang the blueprint in space behind its lens; bring it to the middle as you look.
+    if (stage.current) {
+      const deep = (camera.position.z - 0.5) / rest;
+      const away = 1 - look;
+      stage.current.position.set((x0 + lensAt * scale) * deep * away, 0.35 * look + y0 * deep * away, 0);
+    }
+    view.uDim.value = fit.solo ? lerp(0.15, 1, win(p, 0.12, 0.2)) : 1;
 
-    SIDES.forEach((side, i) => {
-      const a = arms.current[i];
-      if (a) a.rotation.y = side * lerp(1.52, -0.05, side < 0 ? e.left : e.right);
-    });
-
-    const near = win(camera.position.z - g.position.z, 0.15, 1.6);
-    // From the wearer's side the glass is clear; the mirror coat faces the world.
-    mat.tint.opacity = lerp(0.32, 0.16, turn) * near;
-    mat.coat.opacity = lerp(0.4, 0.06, turn) * near;
-    mat.light.uniforms.uPower.value = 0.5 * e.boot;
+    const near = win(distance, 0.15, 1.6);
+    mat.tint.opacity = 0.3 * near;
+    mat.coat.opacity = 0.13 * near;
+    // The frame holds still so the text can be read; only the reflections drift.
+    mat.coat.envMapRotation.y = mat.rim.envMapRotation.y = Math.sin(t * 0.3) * 0.35;
+    mat.light.uniforms.uPower.value = 0.4 * boot;
     SIDES.forEach((side) => {
       const u = mat.readout[side].uniforms;
-      u.uBoot.value = e.boot;
-      // Off before they turn: from behind, the text would be mirrored.
-      u.uPower.value = (0.92 + Math.sin(t * 2.3 + side) * 0.08) * (1 - win(p, 0.04, 0.11));
+      u.uBoot.value = boot;
+      u.uPower.value = (0.8 + Math.sin(t * 2.3 + side) * 0.06) * (1 - win(p, 0.1, 0.2));
     });
 
-    g.visible = p < 0.36;
+    g.visible = p < 0.31;
     g.updateMatrixWorld();
     view.uInverse.value.copy(g.matrixWorld).invert();
-    view.uFacing.value = smooth(win(Math.abs(Math.cos(scratch.euler.y)), 0.2, 0.5));
-    view.uOpen.value = smooth(win(p, 0.31, 0.35));
+    view.uOpen.value = smooth(win(p, 0.25, 0.3));
   });
 
   return (
@@ -569,18 +546,12 @@ export default function Specs({ progress, view }: { progress: React.RefObject<nu
       <mesh geometry={geo.screws} material={mat.gold} />
       <mesh geometry={geo.nose} material={mat.gold} />
       <mesh geometry={geo.edge} material={mat.light} />
-      {SIDES.map((side, i) => (
+      {SIDES.map((side) => (
         <group key={side}>
           <mesh geometry={geo.lens[side]} material={mat.tint} renderOrder={4} />
           <mesh geometry={geo.lens[side]} material={mat.coat} renderOrder={5} />
           <mesh geometry={geo.lens[side]} material={mat.readout[side]} position-z={-0.012} renderOrder={6} />
-          <group
-            ref={(el) => {
-              arms.current[i] = el;
-            }}
-            // Folded, one arm lies over the other.
-            position={[side * HINGE.x, HINGE.y, HINGE.z - (side < 0 ? 0.05 : 0)]}
-          >
+          <group position={[side * HINGE.x, HINGE.y, HINGE.z]} rotation-y={side * -0.05}>
             <mesh geometry={geo.arm} material={mat.wire} />
             <mesh geometry={geo.armLight} material={mat.light} position={[side * 0.017, 0, -0.3]} />
           </group>

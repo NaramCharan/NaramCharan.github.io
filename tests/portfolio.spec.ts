@@ -93,8 +93,9 @@ test('entrances finish, restore their text, and never widen a phone page', async
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   // Scroll like a reader, so every section gets to play.
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  for (let y = 0; y <= height; y += 500) {
+  // Height is read every step: the page grows when the hero swaps to its animated version.
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y <= await height(); y += 500) {
     await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
     await page.waitForTimeout(120);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
