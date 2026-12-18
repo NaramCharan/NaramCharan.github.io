@@ -1,0 +1,20 @@
+Copyright (c) 2026 Naramreddy Charan Kumar Reddy (Naram Charan). All rights reserved.
+
+This repository holds the source of https://naramcharan.me. It is public so the
+work can be read and reviewed. That does not license it for reuse.
+
+Without written permission you may not copy, modify, publish, distribute,
+sublicense or sell any part of it: the code, design, layout, 3D scenes and
+animations, text, project write-ups, images, resume or certificates. This
+includes making a portfolio or template based on it.
+
+You may view the site, link to it, and quote short passages with credit.
+
+Third-party parts keep their own licences and are not covered above:
+  - npm packages: their own licences (see package-lock.json)
+  - fonts in app/fonts: SIL Open Font License 1.1 (licence files alongside)
+  - public/models/mark3-helmet.glb: "Ironman Mark III Helmet *free*" by
+    Demonic Arts, CC BY 4.0
+  - public/models/iron-man-suit.glb: "Iron Man" by Grant Riley, CC BY-NC 4.0
+
+To ask for permission, use the contact details at https://naramcharan.me/#contact

@@ -203,6 +203,16 @@ Slide-ins from the right must stay within the 20px gutter or phones get sideways
 - Availability lives in `profile.openTo` (part-time, any start, remote or local: confirmed by
   the user 2026-12-17). Relocation is unknown. Ask, don't guess.
 
+## Search and rights (2026-12-19, user request: be found, can't be copied)
+- `lib/seo.ts` holds the title, description and the homepage's ProfilePage/Person JSON-LD
+  (rendered by `app/page.tsx`, not the layout, so /armor and 404 don't claim to be the profile).
+  The title targets real searches (name, "AI & Machine Learning Engineer Portfolio"); don't
+  chase "best portfolio", which no personal site can rank for.
+- A page that sets `openGraph` loses the inherited share image: give it `images` (see /armor).
+- `robots.ts` blocks AI-training crawlers only; search engines and AI search tools stay allowed.
+- `LICENSE` is all rights reserved (third-party fonts/models keep theirs). Footer carries the
+  © line. Don't add right-click or copy blocking: it stops no one and hurts visitors.
+
 ## Content source
 All content in `lib/content.ts` is from the **real resume** (`public/NARAM_RESUME.pdf`,
 the actual file). Key authoritative facts: name "Naramreddy Charan Kumar Reddy";

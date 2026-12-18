@@ -154,6 +154,9 @@ export default function Contact() {
         <p data-signoff className="mt-10 text-center mono text-[11px] tracking-[0.25em] text-text-muted">
           {`DESIGNED & DIRECTED BY ${profile.name.toUpperCase()} · BUILT WITH CLAUDE CODE`}
         </p>
+        <p className="mt-3 text-center text-[11px] text-text-dim">
+          © 2026 {profile.name}. All rights reserved: design, code and content may not be reused without permission.
+        </p>
         {/* CC-BY-4.0 attribution for the 3D helmet in the hero and on /armor. */}
         <p className="mt-3 text-center text-[11px] text-text-dim">
           Helmet model:{" "}

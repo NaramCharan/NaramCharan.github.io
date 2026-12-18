@@ -133,7 +133,7 @@ export default function ArmorExperience() {
           >
             <p className="mono mb-4 text-[10px] tracking-[0.45em] text-gold">◢ MARK III ARMOR</p>
             <h1 className="font-display text-5xl font-semibold leading-[0.9] tracking-tight text-white sm:text-7xl lg:text-8xl">
-              PROJECT
+              PROJECT{" "}
               <br />
               AEGIS
             </h1>
