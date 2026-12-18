@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import { profile, contact, education } from "@/lib/content";
+import { profile } from "@/lib/content";
+import { DESCRIPTION, SITE, TITLE, share } from "@/lib/seo";
 
 // Chosen pairing — NOT Inter/Roboto. Space Grotesk (technical display)
 // carries headlines; Sora (humanist grotesk) handles body; JetBrains Mono
@@ -38,50 +39,16 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Naram Charan — ML & Data Science Engineer",
-  description:
-    "JARVIS-grade portfolio of Naram Charan: production ML models, computer vision, and data engineering. From Iron Man fan to AI obsession.",
+  title: { default: TITLE, template: `%s · ${profile.name}` },
+  description: DESCRIPTION,
+  applicationName: profile.name,
+  authors: [{ name: profile.name, url: SITE }],
+  creator: profile.name,
   referrer: "strict-origin-when-cross-origin",
-  metadataBase: new URL("https://naramcharan.me"),
-  openGraph: {
-    title: "Naram Charan — ML & Data Science Engineer",
-    description: "I teach machines to predict things.",
-    type: "website",
-    url: "https://naramcharan.me",
-  },
+  metadataBase: new URL(SITE),
+  openGraph: { ...share, type: "profile", firstName: "Naram", lastName: "Charan", username: "NaramCharan", title: TITLE, description: DESCRIPTION, url: "/" },
   // og/twitter images come from the app/opengraph-image.png file convention.
-  twitter: {
-    card: "summary_large_image",
-  },
-};
-
-// Person schema so Google can attach name/role/profiles to search results.
-const personJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "Person",
-  name: profile.name,
-  alternateName: profile.fullName,
-  url: contact.site,
-  email: `mailto:${contact.email}`,
-  jobTitle: profile.role,
-  sameAs: [contact.github, contact.linkedin],
-  alumniOf: {
-    "@type": "CollegeOrUniversity",
-    name: education.school,
-  },
-  knowsAbout: [
-    "Machine Learning",
-    "Deep Learning",
-    "Computer Vision",
-    "Data Engineering",
-    "PyTorch",
-    "XGBoost",
-  ],
-  address: {
-    "@type": "PostalAddress",
-    addressLocality: "Gurugram",
-    addressCountry: "IN",
-  },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export default function RootLayout({
@@ -93,10 +60,6 @@ export default function RootLayout({
       className={`${display.variable} ${body.variable} ${mono.variable}`}
     >
       <body className="min-h-dvh selection:text-white">
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd).replace(/</g, "\\u003c") }}
-        />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded focus:bg-cyan focus:px-4 focus:py-2 focus:text-bg"

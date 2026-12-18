@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "404 — Sector Not Found · Naram Charan",
+  title: "404 — Sector Not Found",
   description: "The requested sector does not exist in this system.",
 };
 
