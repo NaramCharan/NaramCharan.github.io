@@ -5,9 +5,10 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing";
-import { ToneMappingMode } from "postprocessing";
+import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import * as THREE from "three";
 import { loadHolo, type Shape } from "@/lib/holo";
+import Warm from "../three/Warm";
 import WatchFrameRate from "../three/WatchFrameRate";
 import Platform from "./Platform";
 import { buildSwarm, FLOOR } from "./swarm";
@@ -264,6 +265,8 @@ export default function HoloStage({
   const [near, setNear] = useState(true);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [sharpness, setSharpness] = useState(2);
+  const composer = useRef<Composer>(null);
+  const [warm, setWarm] = useState(false);
   useEffect(() => {
     let gone = false;
     loadHolo().then(
@@ -288,7 +291,7 @@ export default function HoloStage({
     <Canvas
       className="holo-canvas"
       camera={{ fov: FOV, position: [0, 2, 20] }}
-      frameloop={!visible || !near ? "never" : reduced ? "demand" : "always"}
+      frameloop={!warm || !visible || !near ? "never" : reduced ? "demand" : "always"}
       dpr={[1, sharpness]}
       shadows="percentage"
       gl={{ antialias: false, alpha: false, powerPreference: "high-performance" }}
@@ -311,18 +314,20 @@ export default function HoloStage({
       </directionalLight>
       <directionalLight position={[6, 2.5, 3]} intensity={0.8} color="#4fc6e0" />
       <directionalLight position={[2, 4, -7]} intensity={2.2} color="#49b8d4" />
-      <Environment resolution={256} frames={1}>
-        <Lightformer intensity={4} color="#f4fbff" position={[-2, 6, 4]} rotation-x={Math.PI / 3} scale={[9, 1.6, 1]} />
-        <Lightformer intensity={1.8} color="#dff6ff" position={[-7, 2, 2]} rotation-y={Math.PI / 2.4} scale={[2, 7, 1]} />
-        <Lightformer intensity={2.2} color="#37cfe8" position={[7, 2, 1]} rotation-y={-Math.PI / 2.4} scale={[2, 7, 1]} />
-        <Lightformer intensity={0.7} color="#ffb765" position={[3, 1, -7]} scale={[7, 1.4, 1]} />
-        <Lightformer intensity={0.4} color="#b9dbe8" position={[0, 2, 10]} scale={[14, 8, 1]} />
-      </Environment>
       <Scene track={track} tip={tip} loaded={loaded} reduced={reduced} />
-      <EffectComposer multisampling={4}>
+      <EffectComposer ref={composer} multisampling={4}>
         <Bloom intensity={0.7} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.6} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
+      <Warm composer={composer} onWarm={() => setWarm(true)}>
+        <Environment resolution={256} frames={1}>
+          <Lightformer intensity={4} color="#f4fbff" position={[-2, 6, 4]} rotation-x={Math.PI / 3} scale={[9, 1.6, 1]} />
+          <Lightformer intensity={1.8} color="#dff6ff" position={[-7, 2, 2]} rotation-y={Math.PI / 2.4} scale={[2, 7, 1]} />
+          <Lightformer intensity={2.2} color="#37cfe8" position={[7, 2, 1]} rotation-y={-Math.PI / 2.4} scale={[2, 7, 1]} />
+          <Lightformer intensity={0.7} color="#ffb765" position={[3, 1, -7]} scale={[7, 1.4, 1]} />
+          <Lightformer intensity={0.4} color="#b9dbe8" position={[0, 2, 10]} scale={[14, 8, 1]} />
+        </Environment>
+      </Warm>
     </Canvas>
   );
 }
