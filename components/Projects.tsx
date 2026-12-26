@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { stagger } from "animejs";
@@ -12,7 +12,13 @@ import ProjectHologram from "./ProjectHologram";
 import HudPanel from "./HudPanel";
 import { useStage } from "./three/useStage";
 
-const HoloStage = dynamic(() => import("./holo/HoloStage"), { ssr: false });
+const HoloStage = dynamic(() => import("./holo/HoloStage").catch(() => ({ default: StageMissing })), { ssr: false });
+
+/** The stage's code didn't arrive: do without, as if there were no GPU. */
+function StageMissing({ onFail }: { onFail: () => void }) {
+  useEffect(onFail, [onFail]);
+  return null;
+}
 
 const priority = ["rsna", "walmart", "churn", "transformer", "scraper"];
 const ordered = [...projects].sort((a, b) => {
@@ -183,12 +189,13 @@ export default function Projects() {
   const reduced = usePrefersReducedMotion();
   const { mounted, visible, unsupported } = useStage(track);
   const [failed, setFailed] = useState(false);
+  const onFail = useCallback(() => setFailed(true), []);
   const flat = unsupported || failed; // cards only: they say everything without the stage
   return (
     <section ref={track} id="projects" data-stage={flat ? "off" : mounted ? "on" : undefined} className="relative scroll-mt-20">
       <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="holo-stage sticky top-0 h-lvh">
-          {mounted && !flat && <HoloStage track={track} tip={tip} visible={visible} reduced={reduced} onFail={() => setFailed(true)} />}
+        <div className="holo-stage sticky top-0 h-lvh lg:ml-[46%]">
+          {mounted && !flat && <HoloStage track={track} tip={tip} visible={visible} reduced={reduced} onFail={onFail} />}
         </div>
       </div>
       <div className="relative z-10 mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">

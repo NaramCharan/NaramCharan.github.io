@@ -8,6 +8,7 @@ import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing"
 import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import * as THREE from "three";
 import { loadHolo, type Shape } from "@/lib/holo";
+import Pace from "../three/Pace";
 import Warm from "../three/Warm";
 import WatchFrameRate from "../three/WatchFrameRate";
 import Platform from "./Platform";
@@ -71,18 +72,20 @@ function Scene({
   tip,
   loaded,
   reduced,
+  pace,
 }: {
   track: RefObject<HTMLElement | null>;
   tip: RefObject<HTMLElement | null>;
   loaded: Loaded;
   reduced: boolean;
+  pace: RefObject<number>;
 }) {
   const { shapes, readouts } = loaded;
   const swarm = useMemo(() => buildSwarm(shapes), [shapes]);
   useEffect(() => () => swarm.dispose(), [swarm]);
 
   const table = useRef<THREE.Group>(null);
-  const state = useRef({ at: 0, sweep: 0, spin: 0, turn: 0, tilt: 0, speed: 0, held: false, x: -1, y: -1, moved: false });
+  const state = useRef({ at: 0, sweep: 0, spin: 0, turn: 0, tilt: 0, speed: 0, held: false, x: -1, y: -1, moved: false, frame: 0, place: 0 });
   const invalidate = useThree((s) => s.invalidate);
   const gl = useThree((s) => s.gl);
 
@@ -148,7 +151,7 @@ function Scene({
     const box = gl.domElement.getBoundingClientRect();
     const slots = [...el.querySelectorAll<HTMLElement>("[data-holo]")].map((n) => n.getBoundingClientRect());
     if (!slots.length) return;
-    const beside = slots[0].left > box.left + size.width * 0.3; // slots sit next to the cards, not above them
+    const beside = slots[0].left > window.innerWidth * 0.3; // slots sit next to the cards, not above them
 
     // Which project is being read? The last one whose slot has come far enough up.
     const line = window.innerHeight * (beside ? 0.6 : 0.8);
@@ -202,6 +205,15 @@ function Scene({
     camera.setViewOffset(size.width, size.height, size.width / 2 - lerp(a.x, b.x, ease), size.height / 2 - lerp(a.y, b.y, ease), size.width, size.height);
     camera.updateMatrixWorld();
 
+    // At rest the stage only drifts: half the frames, and shadows every other one of those, look the same.
+    const place = slots[clamp(resting - 1, 0, slots.length - 1)].top - (beside ? 0 : box.top);
+    const moving = !settled || s.held || Math.abs(s.speed) > 0.0005 || Math.abs(s.turn) > 0.01 || (!beside && place !== s.place);
+    s.place = place;
+    s.frame++;
+    pace.current = moving ? 1 : 2;
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = moving || reduced || s.frame % 2 === 0;
+
     const u = swarm.uniforms;
     table.current.worldToLocal(u.uEye.value.copy(camera.position));
     u.uShape.value = s.at;
@@ -219,7 +231,8 @@ function Scene({
     // Beside the cards, a caption only shows while it waits at the foot of the screen, clear of the shape.
     el.querySelectorAll<HTMLElement>("[data-holo-caption]").forEach((c) => {
       const off = Math.abs(c.getBoundingClientRect().top - (window.innerHeight - 140));
-      c.style.opacity = beside ? String(clamp(1.5 - off / 60, 0, 1)) : "";
+      const opacity = beside ? clamp(1.5 - off / 60, 0, 1).toFixed(2) : "";
+      if (c.dataset.at !== opacity) c.style.opacity = c.dataset.at = opacity;
     });
 
     // Readout for the block under the pointer.
@@ -264,7 +277,8 @@ export default function HoloStage({
   const failed = useRef(onFail);
   const [near, setNear] = useState(true);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [sharpness, setSharpness] = useState(2);
+  const [sharpness, setSharpness] = useState(1.75); // looks the same as 2, with a quarter fewer pixels
+  const pace = useRef(1);
   const composer = useRef<Composer>(null);
   const [warm, setWarm] = useState(false);
   useEffect(() => {
@@ -286,17 +300,19 @@ export default function HoloStage({
     return () => on.disconnect();
   }, [track]);
   if (!loaded) return null;
+  const running = warm && visible && near;
 
   return (
     <Canvas
       className="holo-canvas"
       camera={{ fov: FOV, position: [0, 2, 20] }}
-      frameloop={!warm || !visible || !near ? "never" : reduced ? "demand" : "always"}
+      frameloop={running ? "demand" : "never"}
       dpr={[1, sharpness]}
       shadows="percentage"
       gl={{ antialias: false, alpha: false, powerPreference: "high-performance" }}
     >
-      {!reduced && <WatchFrameRate onSlow={() => setSharpness((s) => Math.max(1, s - 0.25))} />}
+      <Pace pace={pace} running={running && !reduced} />
+      {!reduced && <WatchFrameRate pace={pace} onSlow={() => setSharpness((s) => Math.max(1, s - 0.25))} />}
       {/* The page's #05080f, before the tone mapping deepens it: no seam at the section's edges. */}
       <color attach="background" args={[0.0156, 0.0165, 0.0189]} />
       {/* Low key light from the left, so every block throws its shadow across the next. */}
@@ -314,7 +330,7 @@ export default function HoloStage({
       </directionalLight>
       <directionalLight position={[6, 2.5, 3]} intensity={0.8} color="#4fc6e0" />
       <directionalLight position={[2, 4, -7]} intensity={2.2} color="#49b8d4" />
-      <Scene track={track} tip={tip} loaded={loaded} reduced={reduced} />
+      <Scene track={track} tip={tip} loaded={loaded} reduced={reduced} pace={pace} />
       <EffectComposer ref={composer} multisampling={4}>
         <Bloom intensity={0.7} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.6} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
