@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { stagger } from "animejs";
-import { projects, type Project } from "@/lib/content";
+import { demoWait, projects, type Project } from "@/lib/content";
 import type { Motion } from "@/lib/useMotion";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import SectionHeading from "./SectionHeading";
@@ -154,8 +154,7 @@ function ProjectCard({ p, onBrief }: { p: Project; onBrief: (p: Project) => void
         {p.demo && <a href={p.demo} target="_blank" rel="noopener noreferrer" aria-describedby={`${p.id}-demo-note`} className="inline-flex min-h-11 items-center rounded-md border border-gold/50 bg-gold/10 px-4 text-sm font-medium text-gold transition-shadow hover:shadow-[0_0_18px_rgba(255,178,62,0.3)]">Live Demo ↗</a>}
         <button onClick={() => onBrief(p)} className="inline-flex min-h-11 items-center rounded-md border border-cyan/40 px-4 text-sm text-cyan-bright transition-[background-color,box-shadow] hover:bg-cyan/10 hover:shadow-[0_0_18px_rgba(34,211,238,0.25)]" aria-label={`Project Details — ${p.name}`}>Project Details</button>
         <a href={p.repo} target="_blank" rel="noopener noreferrer" aria-label={`${p.name} — view code on GitHub`} className="inline-flex min-h-11 items-center text-sm text-text-muted hover:text-cyan">View Code ↗</a>
-        {/* Measured 2026-12-17: 29s to wake, 1.4s after. Remove if the container is kept warm. */}
-        {p.demo && <p id={`${p.id}-demo-note`} className="w-full text-xs leading-relaxed text-text-muted">The demo sleeps when nobody is using it. The first open can take about 30 seconds.</p>}
+        {p.demo && <p id={`${p.id}-demo-note`} className="w-full text-xs leading-relaxed text-text-muted">The demo sleeps when nobody is using it. {demoWait}</p>}
       </div>
     </HudPanel>
   );

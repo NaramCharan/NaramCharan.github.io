@@ -172,7 +172,7 @@ export default function Contact() {
         <p className="mt-3 text-center text-[11px] text-text-dim">
           © 2026 {profile.name}. All rights reserved: design, code and content may not be reused without permission.
         </p>
-        {/* CC-BY-4.0 attribution for the 3D helmet in the hero and on /armor. */}
+        {/* CC-BY-4.0 attribution for the 3D helmet in the Origin Story. */}
         <p className="mt-3 text-center text-[11px] text-text-dim">
           Helmet model:{" "}
           <a href="https://sketchfab.com/3d-models/ironman-mark-iii-helmet-free-71a03274781145699ac9f88d03609c43" target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-cyan">

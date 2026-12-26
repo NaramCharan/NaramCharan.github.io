@@ -90,6 +90,12 @@ export type Project = {
   demo?: string; // optional live demo / notebook
 };
 
+/**
+ * Shown beside every link to the live demo, which sleeps when nobody uses it.
+ * Measured: 29s (2026-12-17) and 39s (2026-12-26) to wake, 1.4s after that.
+ */
+export const demoWait = "It can take about 40 seconds to wake up.";
+
 export const projects: Project[] = [
   {
     id: "scraper",

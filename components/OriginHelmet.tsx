@@ -6,12 +6,12 @@ import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import { useStage } from "./three/useStage";
 
 /**
- * Origin Story visual: the 3D Mark III helmet (same model as /armor)
- * assembling as the story scrolls in. three.js is code-split, so it only
+ * Origin Story visual: the 3D Mark III helmet assembling
+ * as the story scrolls in. three.js is code-split, so it only
  * downloads when the visitor gets near this section. Without a GPU, or if the
  * download fails, a still of the finished helmet stands in.
  */
-const OriginHelmetCanvas = dynamic(() => import("./armor/OriginHelmetCanvas").catch(() => ({ default: CanvasMissing })), { ssr: false });
+const OriginHelmetCanvas = dynamic(() => import("./helmet/OriginHelmetCanvas").catch(() => ({ default: CanvasMissing })), { ssr: false });
 
 function CanvasMissing({ onFail }: { onFail: () => void }) {
   useEffect(onFail, [onFail]);

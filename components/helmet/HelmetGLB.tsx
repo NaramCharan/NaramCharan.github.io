@@ -5,13 +5,13 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import Part from "./Part";
-import { useArmor } from "./context";
-import { BODY, smooth, win } from "./timeline";
+import { useHelmet } from "./context";
+import { HEIGHT, smooth, win } from "./timeline";
 
 /**
  * The real helmet: "Ironman Mark III Helmet *free*" by Demonic Arts
  * (https://sketchfab.com/3d-models/ironman-mark-iii-helmet-free-71a03274781145699ac9f88d03609c43),
- * licensed CC-BY-4.0 — credited on the pages that render it.
+ * licensed CC-BY-4.0 — credited in the footer.
  *
  * Optimised from the 18 MB download with gltf-transform: textures resized to
  * 1024² and re-encoded as WebP, geometry meshopt-compressed (≈ 0.59 MB). The
@@ -19,8 +19,7 @@ import { BODY, smooth, win } from "./timeline";
  *
  * The model comes as five separate pieces, each of which becomes a <Part/>
  * with its own fly-in window, so the scroll/timed build assembles the actual
- * helmet. The whole model is normalised to BODY.height and centred on the
- * origin, so cameras framed for the old procedural helmet still fit.
+ * helmet. The whole model is normalised to HEIGHT and centred on the origin.
  */
 
 export const HELMET_URL = "/models/mark3-helmet.glb";
@@ -43,7 +42,7 @@ function usePieces() {
     const box = new THREE.Box3().setFromObject(scene);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
-    const scale = BODY.height / size.y;
+    const scale = HEIGHT / size.y;
 
     // One material for every piece (the model shares a single texture set);
     // cloned so the emissive drive never leaks into drei's GLTF cache.
@@ -76,7 +75,7 @@ function usePieces() {
 /** Optics: the model's emissive map lights the eyes; we drive its intensity
  *  so they flicker on after the faceplate seals and surge for the hero shot. */
 function Optics({ material }: { material: THREE.MeshStandardMaterial | null }) {
-  const { progressRef } = useArmor();
+  const { progressRef } = useHelmet();
   const mat = useRef(material);
   useFrame(() => {
     const m = mat.current;

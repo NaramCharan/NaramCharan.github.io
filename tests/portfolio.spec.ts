@@ -17,7 +17,7 @@ test('desktop project access, dialogs, clipboard and browser CSP', async ({ page
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(1000);
   await opening.click();
   // After checking the animated hero, exercise navigation without its continuous
-  // WebGL rendering on CI's virtual GPU. Armor model/CSP coverage stays separate.
+  // WebGL rendering on CI's virtual GPU.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('#top canvas')).toHaveCount(0);
   await expect(page.locator('#projects article h3').first()).toHaveText('RSNA Pneumonia Detection');
@@ -150,16 +150,12 @@ test('the project stage says what its data says, and its absence costs no conten
   expect(errors).toEqual([]);
 });
 
-test('armor loads its local model under CSP without script or texture violations', async ({ page }) => {
+test('the hero offers the live demo, and old armor links lead home', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const errors: string[] = [];
-  const violations: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (/Content Security Policy|Refused to|violates/.test(message.text())) violations.push(message.text()); });
   await page.goto('/armor/');
-  await expect(page.locator('canvas')).toBeVisible();
-  await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('heading', { name: 'SYSTEM ONLINE' })).toBeVisible();
-  expect(errors).toEqual([]);
-  expect(violations).toEqual([]);
+  await page.waitForURL(url => url.pathname === '/');
+  await expect(page.locator('a[href*="armor"]')).toHaveCount(0);
+  const demo = page.locator('#top').getByRole('link', { name: /^Live Demo/ });
+  await expect(demo).toHaveAttribute('href', /^https:/);
+  await expect(demo).toHaveAccessibleDescription(/wake/);
 });

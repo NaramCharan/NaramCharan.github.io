@@ -2,11 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { animate, createTimeline, random, scrambleText, stagger, steps } from "animejs";
-import { profile, projects } from "@/lib/content";
+import { demoWait, profile, projects } from "@/lib/content";
 import { useHashLanding } from "@/lib/useHashLanding";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import { useMotion, type Motion } from "@/lib/useMotion";
@@ -155,6 +154,7 @@ const BUILT_COUNT = projects.length;
 /** Anything with a public URL — a deployed app is the strongest claim here,
  *  so the hero states how many there are rather than leaving it to be found. */
 const DEPLOYED_COUNT = projects.filter((p) => p.demo).length;
+const DEMO = projects.find((p) => p.demo)?.demo;
 
 const SPECIALTIES = [
   "Computer Vision",
@@ -351,9 +351,7 @@ export default function IntroDashboard() {
       ref={trackRef}
       aria-label="Intro"
       data-seg="a"
-      // 180vh: one sequence (the reactor). The 3D helmet lives on /armor; it
-      // briefly led this hero (260vh) but two builds stacked before any
-      // project was too long a runway for a portfolio.
+      // 180vh: one sequence (the reactor). More was too long a runway for a portfolio.
       className={reduced ? "relative" : "relative h-[180vh]"}
     >
       <div
@@ -436,14 +434,15 @@ export default function IntroDashboard() {
               {/* Project access stays visible before the scroll sequence starts. */}
               <div data-boot="cta" className="mt-5 flex flex-col items-center gap-4 sm:flex-row">
                 <a href="#projects" className="pointer-events-auto inline-flex min-h-12 items-center rounded-md border border-cyan/50 bg-cyan/15 px-6 text-base font-medium text-cyan-bright">View Projects →</a>
-                <Link
-                  href="/armor/"
-                  className="pointer-events-auto group mono inline-flex items-center gap-2 text-[10px] tracking-[0.3em] text-gold/80 transition-colors hover:text-gold sm:text-[11px]"
+                <a
+                  href={DEMO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pointer-events-auto group text-sm text-gold/90 transition-colors hover:text-gold"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-gold/80 group-hover:bg-gold" />
-                  PROJECT AEGIS — WATCH THE FULL BUILD
-                  <span className="transition-transform duration-300 group-hover:translate-x-0.5">→</span>
-                </Link>
+                  <span className="underline decoration-gold/40 underline-offset-4 group-hover:decoration-gold">Try the pneumonia detector ↗</span>
+                  <span className="mt-1 block text-xs text-text-muted">{demoWait}</span>
+                </a>
               </div>
             </div>
           </div>
@@ -496,23 +495,27 @@ export default function IntroDashboard() {
           </p>
           {/* One CTA only. Resume is always reachable in the navbar and again
               in the dossier immediately below — three entry points was noise. */}
-          <div className="ia-ctas pointer-events-auto mt-6 flex flex-col items-center gap-3 sm:flex-row">
+          <div className="ia-ctas pointer-events-auto mt-6 flex items-center gap-3">
             <a
               href="#projects"
-              className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-cyan/50 bg-cyan/10 px-7 py-3 text-sm font-medium text-cyan transition-all duration-300 hover:bg-cyan/20 hover:shadow-[0_0_26px_rgba(34,211,238,0.35)]"
+              className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-cyan/50 bg-cyan/10 whitespace-nowrap px-4 py-3 sm:px-7 text-sm font-medium text-cyan transition-all duration-300 hover:bg-cyan/20 hover:shadow-[0_0_26px_rgba(34,211,238,0.35)]"
             >
               View Projects
               <span className="transition-transform duration-300 group-hover:translate-x-0.5">→</span>
             </a>
-            <Link
-              href="/armor/"
-              className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-gold/40 px-6 py-3 text-sm font-medium text-gold/90 transition-all duration-300 hover:border-gold/70 hover:bg-gold/10 hover:text-gold"
+            <a
+              href={DEMO}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-describedby="hero-demo-note"
+              className="inline-flex min-h-12 items-center justify-center rounded-md border border-gold/50 bg-gold/10 whitespace-nowrap px-4 py-3 sm:px-7 text-sm font-medium text-gold transition-all duration-300 hover:bg-gold/20 hover:shadow-[0_0_26px_rgba(255,178,62,0.3)]"
             >
-              Project Aegis
-              <span className="mono text-[10px] tracking-[0.2em] text-gold/60">3D</span>
-              <span className="transition-transform duration-300 group-hover:translate-x-0.5">→</span>
-            </Link>
+              Live Demo ↗
+            </a>
           </div>
+          <p id="hero-demo-note" className="ia-ctas mt-3 text-xs text-text-muted">
+            My pneumonia detector, live on Azure. {demoWait}
+          </p>
         </div>
 
         {/* ── HUD panels (desktop, Segment C) — far layer, drifts opposite ── */}

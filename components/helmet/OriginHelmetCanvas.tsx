@@ -8,12 +8,12 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Warm from "../three/Warm";
 import HelmetGLB from "./HelmetGLB";
-import { ArmorProvider, useArmor } from "./context";
-import { smooth } from "./timeline";
+import { HelmetProvider, useHelmet } from "./context";
+import { HEIGHT, smooth } from "./timeline";
 
 /**
  * The Mark III helmet beside the Origin Story — "It started with a man in a
- * suit of armor". Scroll-driven like /armor: the pieces float apart until the
+ * suit of armor". Scroll-driven: the pieces float apart until the
  * whole helmet is in view, then lock together as it reaches the centre
  * (scrolling back up takes it apart). The helmet itself is the trigger, so
  * this holds whether it sits beside the story (desktop) or above it (phone). The canvas renders only while the
@@ -24,7 +24,7 @@ const FOV = 30;
 const DEG = Math.PI / 180;
 
 function Rig({ raw, onStatus }: { raw: MutableRefObject<number>; onStatus?: (s: string) => void }) {
-  const { progressRef } = useArmor();
+  const { progressRef } = useHelmet();
   const { camera } = useThree();
   const target = useMemo(() => new THREE.Vector3(0, 0, 0), []);
   const status = useRef("");
@@ -40,7 +40,7 @@ function Rig({ raw, onStatus }: { raw: MutableRefObject<number>; onStatus?: (s: 
     const k = smooth(Math.min(1, progressRef.current / 0.85));
     const az = 34 * (1 - k) * DEG;
     const el = 8 * (1 - k) * DEG;
-    const r = (2.04 / Math.tan((FOV / 2) * DEG)) * 0.92 + (1 - k) * 0.6;
+    const r = (HEIGHT / Math.tan((FOV / 2) * DEG)) * 0.92 + (1 - k) * 0.6;
     camera.position.set(r * Math.sin(az) * Math.cos(el), r * Math.sin(el), r * Math.cos(az) * Math.cos(el));
     camera.lookAt(target);
   }, -1);
@@ -97,7 +97,7 @@ export default function OriginHelmetCanvas({
           gl.setClearColor(0x000000, 0);
         }}
       >
-        <ArmorProvider progress={progress} reduced={reduced} spread={spread}>
+        <HelmetProvider progress={progress} reduced={reduced} spread={spread}>
           <Rig raw={raw} onStatus={onStatus} />
           <ambientLight intensity={0.08} />
           <directionalLight position={[-2.4, 3.2, 4.2]} intensity={2.6} color="#fff1e2" />
@@ -115,7 +115,7 @@ export default function OriginHelmetCanvas({
               </Environment>
             </Warm>
           </Suspense>
-        </ArmorProvider>
+        </HelmetProvider>
       </Canvas>
     </div>
   );
