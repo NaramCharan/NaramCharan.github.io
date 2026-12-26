@@ -178,7 +178,11 @@ function Scene({
     });
     if (only !== null) {
       target = only + 1;
-      if (s.only !== only) s.at = only; // it builds itself out of the shape before it
+      if (s.only !== only) {
+        // Its picture was standing here: the shape takes over as it is, and shows with a turn that it is live.
+        s.at = target;
+        s.speed = reduced ? 0 : 0.055;
+      }
       s.only = only;
     }
     if (reduced) s.at = target;
@@ -357,7 +361,7 @@ export default function HoloStage({
 
   return (
     <Canvas
-      className="holo-canvas"
+      className={`transition-opacity duration-700 ${warm ? "" : "opacity-0"}`}
       camera={{ fov: FOV, position: [0, 2, 20] }}
       frameloop={running ? "demand" : "never"}
       dpr={[1, sharpness]}

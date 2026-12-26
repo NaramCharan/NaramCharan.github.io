@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { animate, createTimeline, random, scrambleText, stagger, steps } from "animejs";
+import { animate, createTimeline, random, scrambleText, stagger } from "animejs";
 import { demoWait, profile, projects } from "@/lib/content";
 import { useHashLanding } from "@/lib/useHashLanding";
-import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
+import { useMotionWish } from "@/lib/useReducedMotion";
 import { useMotion, type Motion } from "@/lib/useMotion";
 import ArcReactorStatic from "./ArcReactorStatic";
 import DotGrid from "./DotGrid";
@@ -20,7 +20,7 @@ import PhoneReactor from "./PhoneReactor";
 // Split the three.js bundle out of the initial load.
 const HeroCanvas = dynamic(() => import("./reactor3d/HeroCanvas").catch(() => ({ default: CanvasMissing })), { ssr: false });
 
-/** The 3D code didn't arrive: the drawn reactor stays, as if there were no GPU. */
+/** The 3D code didn't arrive: the pictures fly together instead, as if there were no GPU. */
 function CanvasMissing({ onFail }: { onFail: () => void }) {
   useEffect(onFail, [onFail]);
   return null;
@@ -30,55 +30,23 @@ function CanvasMissing({ onFail }: { onFail: () => void }) {
 const BACKDROP =
   "radial-gradient(farthest-corner, #00030b 35%, #00030a 50%, #000309 58.5%, #000208 65%, #000207 71%, #000206 77%, #000105 82.5%, #000104 88%, #000103 94%, #000102 100%)";
 
-/** 0 to 1 while the scroll goes from `from` to 0.16 further, for use in calc(). */
-const during = (from: number) => `clamp(0, (var(--p, 0) - ${from}) / 0.16, 1)`;
-
 /**
- * The drawn reactor, for as long as there is no 3D one: faint behind the name
- * at rest, then standing where the 3D one stands at every point of the scroll.
- */
-function DrawnReactor({ loading }: { loading: boolean }) {
-  return (
-    <div
-      className="absolute inset-0 [--drop:29.6svh] [--rise:14.1%] sm:[--drop:18.3svh] sm:[--rise:11.3%] stills:hidden"
-      style={{ "--up": during(0.3), "--parked": during(0.8) } as React.CSSProperties}
-    >
-      <div
-        className="absolute left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 [&_svg]:max-h-none"
-        style={{
-          top: "calc(50% - var(--up) * (5% + var(--parked) * var(--rise)))",
-          width: "calc(14rem + var(--up) * (70.5svh - 14rem - var(--parked) * var(--drop)))",
-          opacity: "calc(0.4 + var(--up) * 0.6)",
-        }}
-      >
-        <ArcReactorStatic />
-      </div>
-      {loading && (
-        <span
-          className="mono absolute inset-x-0 top-[calc(50%+8rem)] text-center text-[10px] tracking-[0.35em] text-cyan/60"
-          style={{ opacity: "calc(1 - var(--up))" }}
-        >
-          INITIALIZING RENDERER…
-        </span>
-      )}
-    </div>
-  );
-}
-
-/**
- * The reactor behind the hero: drawn at first, then the 3D one fades in over
- * it, once it has compiled its shaders in the background and drawn a frame.
+ * The reactor behind the hero. The 3D one fades in once it has compiled its
+ * shaders in the background and drawn a frame. Someone who scrolls before that
+ * sees PhoneReactor's pictures fly together over the same stretch, and so does
+ * everyone without a GPU: nothing here is ever shown finished first.
  *
  * three.js is ~1.1MB and was being fetched and parsed while React was still
  * hydrating: 450ms before the page would answer a tap. The reactor is faint
  * until you scroll, so wait for the main thread to go idle, and for the scroll
  * to rest: running it holds up a slow laptop for 100 to 150ms. Phones never
- * load it (useStage) and get PhoneReactor.
+ * load it (useStage).
  */
 function ReactorStage() {
   const box = useRef<HTMLDivElement>(null);
   const { mounted, visible, unsupported } = useStage(box);
   const [idle, setIdle] = useState(false);
+  const [early, setEarly] = useState(false); // scrolled before the 3D one was there
   const [ready, setReady] = useState(false);
   const [covered, setCovered] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -98,13 +66,18 @@ function ReactorStage() {
       else clearTimeout(id);
     };
   }, []);
+  useEffect(() => {
+    if (ready) return;
+    const onScroll = () => setEarly(true);
+    addEventListener("scroll", onScroll, { passive: true, once: true });
+    return () => removeEventListener("scroll", onScroll);
+  }, [ready]);
   return (
     // Faint at rest (scattered parts can't glint over the identity text), full
     // strength as soon as the scroll assembly begins.
     <div ref={box} data-p aria-hidden className="absolute inset-0" style={{ opacity: "calc(0.25 + var(--p, 0) * 6)", backgroundImage: BACKDROP }}>
-      {!covered && <DrawnReactor loading={!unsupported && !failed} />}
-      <PhoneReactor />
-      {idle && mounted && (
+      <PhoneReactor everywhere={unsupported || failed || (early && !covered)} />
+      {idle && mounted && !failed && (
         <div
           className={`absolute inset-0 transition-opacity duration-700 ${ready ? "" : "opacity-0"}`}
           onTransitionEnd={() => setCovered(true)}
@@ -118,19 +91,23 @@ function ReactorStage() {
 
 gsap.registerPlugin(ScrollTrigger);
 
-/** Chip number that counts up once the boot stagger has revealed it. The
- *  rendered text is already the final value, so SSR / reduced motion are fine. */
-function Tick({ to, delay }: { to: number; delay: number }) {
+/**
+ * A chip's number, counting up as the chip pops in. The text is the final
+ * value, and it stays that when React arrives after the chip has: nobody
+ * should see a number they have read jump back to zero.
+ */
+function Tick({ to }: { to: number }) {
   const ref = useRef<HTMLElement>(null);
-  const reduced = usePrefersReducedMotion();
   useEffect(() => {
     const el = ref.current;
-    if (!el || reduced) return;
+    const arrival = el?.closest("[data-boot]")?.getAnimations()[0];
+    const wait = Number(arrival?.effect?.getTiming().delay ?? 0) - Number(arrival?.currentTime ?? 0);
+    if (!el || wait <= 0) return;
     const o = { v: 0 };
     el.textContent = "0";
     const a = animate(o, {
       v: to,
-      delay,
+      delay: wait + 150,
       duration: 1300,
       ease: "outExpo",
       onUpdate: () => {
@@ -142,12 +119,58 @@ function Tick({ to, delay }: { to: number; delay: number }) {
     });
     return () => {
       a.revert();
+      el.textContent = String(to);
     };
-  }, [to, delay, reduced]);
+  }, [to]);
   return (
     <b ref={ref} className="font-semibold">
       {to}
     </b>
+  );
+}
+
+/**
+ * The name, letter by letter: they slide in from alternate sides and lock, the
+ * middle ones first, like the plates of the suit. Once they stand they become
+ * plain text again, which has the right spacing and the sheen.
+ */
+function HeroName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    const letters = ref.current?.getAnimations({ subtree: true }) ?? [];
+    Promise.allSettled(letters.map((a) => a.finished)).then(() => !gone && setLocked(true));
+    return () => void (gone = true);
+  }, []);
+  if (locked) return name;
+  const middle = (name.length - 1) / 2;
+  const words = name.split(" ");
+  return (
+    <>
+      <span className="sr-only">{name}</span>
+      <span ref={ref} aria-hidden data-letters>
+        {words.map((word, w) => {
+          const start = words.slice(0, w).join(" ").length + Math.min(w, 1);
+          return (
+            <Fragment key={w}>
+              {w > 0 && " "}
+              <span className="inline-block whitespace-nowrap">
+                {[...word].map((letter, i) => (
+                  <span
+                    key={i}
+                    className="boot-letter"
+                    style={{ "--i": Math.abs(start + i - middle), "--side": (start + i) % 2 ? -1 : 1 } as React.CSSProperties}
+                  >
+                    {letter}
+                  </span>
+                ))}
+              </span>
+            </Fragment>
+          );
+        })}
+      </span>
+    </>
   );
 }
 
@@ -182,49 +205,21 @@ const CODE_LINES = [
 const within = (p: number, from: number, to: number) => Math.min(1, Math.max(0, (p - from) / (to - from)));
 
 /**
- * The anime.js half of the hero (GSAP still scrubs the plain fades):
+ * The anime.js half of the hero (GSAP still scrubs the plain fades): on
+ * scroll the dial winds down into the space where the reactor assembles, then
+ * the name returns as loose letters that lock like the ones at the start.
  *
- *   load   · ticks fill the dial, letters slide in from alternate sides and
- *            lock, like the plates of the suit
- *   scroll · the dial winds down into the space where the reactor assembles,
- *            then the name returns as loose letters that assemble the same way
+ * The opening itself is CSS ("The hero's opening" in globals.css): it has to
+ * run from the first paint, long before any of this is here.
  */
 function choreograph(m: Motion) {
   const { root } = m;
   const one = (selector: string) => root.querySelector<HTMLElement>(selector);
-  const name = one("[data-boot=name]");
   const heading = one(".ia-name > span");
   const frame = one(".hd-frame");
   const dots = one(".hd-dots");
   const spec = one("[data-specialty]");
-  if (!name || !heading || !frame || !dots || !spec) return;
-
-  /* ── load ── */
-  const letters = m.split(name, { chars: true });
-  const arcs = m.draw(m.all<SVGElement>(".hd-arc"));
-  m.scramble(one("[data-boot=hello]"), { chars: "a-z", override: "", revealRate: 28 });
-  m.entrance((tl) => {
-    tl.add(m.all<SVGElement>(".hd-tick"), { opacity: [0, 1], translateY: [-18, 0], duration: 500, delay: stagger(8) }, 0)
-      .add(arcs, { draw: ["0 0", "0 1"], duration: 1100, ease: "inOutQuart", delay: stagger(120) }, 150)
-      .add(
-        letters.chars,
-        {
-          opacity: [0, 1],
-          y: { from: (_: unknown, i?: number) => (i! % 2 ? "-0.9em" : "0.9em"), to: "0em" },
-          duration: 950,
-          delay: stagger(45, { from: "center" }),
-        },
-        250,
-      )
-      .add(m.all("[data-boot=role]"), { clipPath: ["inset(0% 50% 0% 50%)", "inset(0% 0% 0% 0%)"], duration: 900 }, 750)
-      .add(m.all("[data-boot=chip]"), { opacity: [0, 1], scale: [0.6, 1], ease: "outBack(1.8)", duration: 550, delay: stagger(90) }, 950)
-      .add(m.all("[data-boot=cta]"), { opacity: [0, 1], y: [14, 0] }, 1050);
-  }, letters.join);
-
-  // Second hand: five ticks a second.
-  m.whileVisible(frame, () => [
-    animate(m.all<SVGElement>(".hd-hand"), { rotate: [0, 360], duration: 24000, ease: steps(120), loop: true }),
-  ]);
+  if (!heading || !frame || !dots || !spec) return;
 
   /* ── scroll ── */
   const close = createTimeline({ autoplay: false, defaults: { ease: "linear" } })
@@ -285,19 +280,22 @@ function choreograph(m: Motion) {
  *   B (28–74%) · the 3D assembly (owned by the canvas) + code streams
  *   C (74–100%)· identity in, quote "types" on, HUD panels stagger in
  *
- * DOM markup renders the FINAL, readable state (SSR/SEO/reduced-motion safe).
- * Reduced motion skips WebGL entirely and shows a static reactor + all content.
+ * The server's HTML holds the opening of the animation and the still version;
+ * CSS shows the one this visitor gets, from the first paint on (`boot:`).
+ * Reduced motion, and no JavaScript: no WebGL, a drawn reactor and all content.
  */
 export default function IntroDashboard() {
   useHashLanding();
-  const reduced = usePrefersReducedMotion();
+  const wish = useMotionWish();
+  const unknown = wish === "unknown";
+  const finale = unknown ? "boot:invisible" : ""; // GSAP brings it in
 
   const trackRef = useRef<HTMLElement>(null);
   useMotion(trackRef, choreograph);
 
   useLayoutEffect(() => {
     const track = trackRef.current;
-    if (!track || reduced) return;
+    if (!track || wish !== "moving") return;
     const followers = track.querySelectorAll<HTMLElement>("[data-p]");
 
     const ctx = gsap.context(() => {
@@ -348,7 +346,7 @@ export default function IntroDashboard() {
     }, track);
 
     return () => ctx.revert();
-  }, [reduced]);
+  }, [wish]);
 
   return (
     <section
@@ -357,7 +355,7 @@ export default function IntroDashboard() {
       aria-label="Intro"
       data-seg="a"
       // 180vh: one sequence (the reactor). More was too long a runway for a portfolio.
-      className={reduced ? "relative" : "relative h-[180vh]"}
+      className={`relative ${wish === "moving" ? "h-[180vh]" : unknown ? "boot:h-[180vh]" : ""}`}
     >
       {/* svh: a phone's address bar comes and goes with the scroll, and a stage that
           follows it lays out anew and gets new WebGL buffers in mid-scroll. */}
@@ -365,40 +363,43 @@ export default function IntroDashboard() {
         className="sticky top-0 flex h-svh flex-col items-center justify-center overflow-hidden bg-bg"
       >
         {/* WebGL reactor (or static fallback under reduced motion) */}
-        {reduced ? (
+        {wish === "moving" ? (
+          <ReactorStage />
+        ) : (
           // Where the 3D one parks; from lg up its rim meets HeroHud's conduits.
-          <div className="absolute left-1/2 top-[34%] aspect-square w-56 -translate-x-1/2 -translate-y-1/2 sm:w-64 lg:w-[min(51.5svh,34.3vw)] [&_svg]:max-h-none">
+          <div className="boot:hidden absolute left-1/2 top-[34%] aspect-square w-56 -translate-x-1/2 -translate-y-1/2 sm:w-64 lg:w-[min(51.5svh,34.3vw)] [&_svg]:max-h-none">
             <ArcReactorStatic />
           </div>
-        ) : (
-          <ReactorStage />
         )}
 
         {/* Over the canvas, under the text: above it, the buttons looked switched off. */}
         <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[6] h-32 bg-gradient-to-b from-transparent to-bg" />
 
         {/* Waves leave from the dial's rim, so the name stays on calm ground. */}
-        {reduced ? (
-          <div className="hud-grid pointer-events-none absolute inset-0 z-0 opacity-30" />
+        {wish === "moving" ? (
+          <div className="hd-dots pointer-events-none absolute inset-0 z-0">
+            <DotGrid emit={0.36} />
+          </div>
         ) : (
-          <>
-            <div className="hd-dots pointer-events-none absolute inset-0 z-0">
-              <DotGrid emit={0.36} />
-            </div>
+          <div className="hud-grid boot:hidden pointer-events-none absolute inset-0 z-0 opacity-30" />
+        )}
+        {wish !== "still" && (
+          <div className={unknown ? "hidden boot:contents" : "contents"}>
             <HeroDial />
-          </>
+          </div>
         )}
 
         {/* Segment A — at-rest identity: name + role at headline scale, no scroll needed */}
-        {!reduced && (
+        {wish !== "still" && (
           <div
             // Centred in the viewport, over the faint at-rest reactor.
-            className="ia-welcome pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-6"
+            className={`ia-welcome pointer-events-none absolute inset-0 z-20 items-center justify-center px-6 ${unknown ? "hidden boot:flex" : "flex"}`}
           >
-            {/* The load sequence animates [data-boot] children, so GSAP keeps
+            {/* The opening animates [data-boot] children, so GSAP keeps
                 sole ownership of .ia-welcome's own transform/opacity. */}
             <div
               aria-hidden
+              data-boot="aura"
               className="hero-aura absolute left-1/2 top-1/2 h-[520px] w-[min(92vw,820px)] -translate-x-1/2 -translate-y-1/2"
             />
             <div
@@ -409,13 +410,12 @@ export default function IntroDashboard() {
                 Welcome to the world,
               </p>
               <p
-                data-boot="name"
                 // font-display: this is a <p>, so without it the name renders in
                 // Sora here but Space Grotesk in segment C — one hero, one name,
                 // two typefaces.
                 className="font-display text-balance text-5xl font-semibold tracking-tight text-hero-gradient sm:text-6xl lg:text-7xl"
               >
-                {profile.name}
+                <HeroName name={profile.name} />
               </p>
               <p data-boot="role" className="text-sm tracking-wide text-text sm:text-base">
                 ML ENGINEER · 3RD-YEAR CS ·{" "}
@@ -427,15 +427,15 @@ export default function IntroDashboard() {
               <ul className="mono mt-2 flex flex-wrap items-center justify-center gap-2 text-[10px] tracking-[0.14em] sm:text-[11px]">
                 {/* Counted, not typed — this line read "5 SHIPPED" for a while
                     after the project list changed underneath it. */}
-                <li data-boot="chip" className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
-                  <Tick to={BUILT_COUNT} delay={1100} /> PROJECTS BUILT
+                <li data-boot="chip" style={{ "--i": 0 } as React.CSSProperties} className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
+                  <Tick to={BUILT_COUNT} /> PROJECTS BUILT
                 </li>
-                <li data-boot="chip" className="flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/[0.07] px-3 py-1 text-gold">
+                <li data-boot="chip" style={{ "--i": 1 } as React.CSSProperties} className="flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/[0.07] px-3 py-1 text-gold">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-gold" />
-                  <Tick to={DEPLOYED_COUNT} delay={1200} /> DEPLOYED LIVE
+                  <Tick to={DEPLOYED_COUNT} /> DEPLOYED LIVE
                 </li>
-                <li data-boot="chip" className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
-                  <Tick to={83} delay={1300} />% PNEUMONIA RECALL
+                <li data-boot="chip" style={{ "--i": 2 } as React.CSSProperties} className="rounded-full border border-cyan/30 bg-cyan/[0.06] px-3 py-1 text-cyan">
+                  <Tick to={83} />% PNEUMONIA RECALL
                 </li>
               </ul>
               {/* Project access stays visible before the scroll sequence starts. */}
@@ -469,7 +469,7 @@ export default function IntroDashboard() {
 
         {/* Segment C — identity (bottom-centre, under the reactor) */}
         <div
-          className="par-layer pointer-events-none absolute inset-x-0 bottom-[6%] z-10 flex flex-col items-center px-6 text-center"
+          className={`par-layer pointer-events-none absolute inset-x-0 bottom-[6%] z-10 flex flex-col items-center px-6 text-center ${finale}`}
           style={{ "--par-m": 5 } as React.CSSProperties}
         >
           {/* The status line lived here, but it repeated the at-rest role line
@@ -495,7 +495,7 @@ export default function IntroDashboard() {
                 tagline orphaned it onto a line of its own as a stray block. */}
             <span className="ia-quote inline-block">
               &ldquo;{profile.tagline}&rdquo;
-              {!reduced && (
+              {wish === "moving" && (
                 <span aria-hidden className="ia-caret ml-0.5 inline-block h-5 w-2 translate-y-0.5 animate-blink bg-cyan align-baseline" />
               )}
             </span>
@@ -528,37 +528,39 @@ export default function IntroDashboard() {
         {/* ── HUD panels (desktop, Segment C) — far layer, drifts opposite ── */}
         <div
           aria-hidden
-          className="par-layer pointer-events-none absolute inset-0 z-10 hidden lg:block"
+          className={`par-layer pointer-events-none absolute inset-0 z-10 hidden lg:block ${finale}`}
           style={{ "--par-m": -10 } as React.CSSProperties}
         >
           <HeroHud />
         </div>
 
         {/* Header + scroll hint (sits below the always-visible navbar) */}
-        {!reduced && (
+        {wish !== "still" && (
           <div
             data-p
             className="pointer-events-none absolute left-1/2 top-[74px] z-20 -translate-x-1/2 whitespace-nowrap mono text-[10px] tracking-[0.5em] text-cyan/70"
             // Gone before the reactor rises to park where this label sits.
             style={{ opacity: "calc((0.84 - var(--p, 0)) * 12)" }}
           >
-            J.A.R.V.I.S // MARK XLII
+            <span data-boot="hello" className={unknown ? "hidden boot:block" : "block"}>J.A.R.V.I.S // MARK XLII</span>
           </div>
         )}
-        {!reduced && (
-          <div className="ia-hint pointer-events-none absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
-            <span className="mono text-[11px] tracking-[0.35em] text-cyan sm:text-xs">LET&apos;S DIVE IN</span>
-            <span className="mono text-[9px] tracking-[0.35em] text-cyan/60">SCROLL TO INITIALIZE</span>
-            <svg viewBox="0 0 24 24" className="h-4 w-4 animate-bounce text-cyan/70" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-              <path d="M12 5v14M5 12l7 7 7-7" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+        {wish !== "still" && (
+          <div className="ia-hint pointer-events-none absolute bottom-8 left-1/2 z-20 -translate-x-1/2">
+            <div data-boot="hint" className={`flex-col items-center gap-1.5 ${unknown ? "hidden boot:flex" : "flex"}`}>
+              <span className="mono text-[11px] tracking-[0.35em] text-cyan sm:text-xs">LET&apos;S DIVE IN</span>
+              <span className="mono text-[9px] tracking-[0.35em] text-cyan/60">SCROLL TO INITIALIZE</span>
+              <svg viewBox="0 0 24 24" className="h-4 w-4 animate-bounce text-cyan/70" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                <path d="M12 5v14M5 12l7 7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
           </div>
         )}
 
         {/* Phase rail — takes over the scroll hint's slot once scrolling starts.
             Which phase is lit + the bar's fill are driven entirely by the
             data-seg on the track and --p on this element (see .seg-rail CSS). */}
-        {!reduced && (
+        {wish === "moving" && (
           <div
             data-p
             aria-hidden

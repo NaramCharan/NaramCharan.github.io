@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { stagger } from "animejs";
 import { skillSystems, type SkillSystem } from "@/lib/content";
+import { lockTogether, pictureIn } from "@/lib/pictures";
 import type { Motion } from "@/lib/useMotion";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import { useStage } from "./three/useStage";
@@ -13,8 +14,21 @@ import SectionHeading from "./SectionHeading";
 import { SystemIcon } from "./SystemIcons";
 import SkillsBackdrop from "./SkillsWorld";
 
-// If the download fails, the flat icons simply stay.
-const EmblemStage = dynamic(() => import("./skills3d/EmblemStage").catch(() => ({ default: () => null })), { ssr: false });
+const EmblemStage = dynamic(() => import("./skills3d/EmblemStage").catch(() => ({ default: StageMissing })), { ssr: false });
+
+/** The download failed: the flat icons take over. */
+function StageMissing({ onFail }: { onFail: () => void }) {
+  useEffect(onFail, [onFail]);
+  return null;
+}
+
+/** On a phone the emblem is a picture. Its quarters fly in turning and lock. */
+const QUARTERS = [
+  { clip: "inset(0 49.8% 49.8% 0)", x: -46, y: -30, turn: -75 },
+  { clip: "inset(0 0 49.8% 49.8%)", x: 34, y: -46, turn: 60 },
+  { clip: "inset(49.8% 0 0 49.8%)", x: 46, y: 30, turn: 80 },
+  { clip: "inset(49.8% 49.8% 0 0)", x: -34, y: 46, turn: -65 },
+];
 
 /**
  * A system comes online: the card surfaces from the star field, its emblem
@@ -43,6 +57,8 @@ function bringOnline(m: Motion) {
         y: from.top + from.height / 2 - (r.top + r.height / 2),
       };
     });
+    const photo = pictureIn(emblem);
+    if (photo) lockTogether(m, photo, QUARTERS, lead + 250);
     const icon = m.draw([...emblem.querySelectorAll<SVGElement>("[data-icon] :is(path, circle, ellipse, rect)")]);
     m.scramble(root.querySelector<HTMLElement>("[data-online]"), { delay: lead + 900, revealRate: 16 });
     m.entrance((tl) => {
@@ -69,9 +85,10 @@ function bringOnline(m: Motion) {
 
 /**
  * The canvas is filled by skills3d/EmblemStage, which then sets `data-live`
- * here. Until that happens, and without WebGL, the flat icon shows; a phone
- * shows a picture of the finished emblem. The canvas is larger than the emblem
- * to leave room for its glow and for flying parts.
+ * here. Until that happens (`data-coming` on the grid) only the ring is there,
+ * turning. Without WebGL the flat icon shows, and a phone shows a picture of
+ * the emblem. The canvas is larger than the emblem to leave room for its glow
+ * and for flying parts.
  */
 function SystemEmblem({ icon }: { icon: SkillSystem["icon"] }) {
   return (
@@ -81,7 +98,7 @@ function SystemEmblem({ icon }: { icon: SkillSystem["icon"] }) {
       className="group/emblem relative h-28 w-28 self-center @md:row-span-2 @md:h-40 @md:w-40 @md:self-start"
     >
       <div className="absolute inset-[8%] transition-[opacity,visibility] duration-300 group-data-[live]/emblem:invisible group-data-[live]/emblem:opacity-0 stills:invisible">
-        <svg viewBox="0 0 96 96" className="absolute inset-0 h-full w-full">
+        <svg viewBox="0 0 96 96" className="absolute inset-0 h-full w-full in-data-coming:animate-[spin-slow_5s_linear_infinite] group-data-[live]/emblem:animate-none">
           <circle cx="48" cy="48" r="44" fill="none" stroke="#0f1828" strokeWidth="2" />
           <circle
             className="hud-ring"
@@ -109,7 +126,7 @@ function SystemEmblem({ icon }: { icon: SkillSystem["icon"] }) {
             />
           ))}
         </svg>
-        <div data-icon className="absolute inset-0 flex items-center justify-center text-cyan glow-cyan">
+        <div data-icon className="absolute inset-0 flex items-center justify-center text-cyan glow-cyan in-data-coming:invisible">
           <SystemIcon name={icon} className="h-[38%] w-[38%]" />
         </div>
       </div>
@@ -167,7 +184,9 @@ function SystemCard({ s, index }: { s: SkillSystem; index: number }) {
 export default function Skills() {
   const grid = useRef<HTMLDivElement>(null);
   const reduced = usePrefersReducedMotion();
-  const { mounted, visible } = useStage(grid);
+  const { mounted, visible, coming } = useStage(grid);
+  const [failed, setFailed] = useState(false);
+  const onFail = useCallback(() => setFailed(true), []);
 
   // The world wrapper holds the sticky star-field backdrop behind the cards.
   return (
@@ -180,13 +199,13 @@ export default function Skills() {
             title="Skills & Systems"
             subtitle="Tools I use, with evidence from the projects where I applied them."
           />
-          <div ref={grid} className="sw-grid grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div ref={grid} data-coming={(coming && !failed) || undefined} className="sw-grid grid grid-cols-1 gap-5 md:grid-cols-2">
             {skillSystems.map((s, i) => (
               <SystemCard key={s.system} s={s} index={i} />
             ))}
           </div>
         </div>
-        {mounted && <EmblemStage gridRef={grid} visible={visible} reduced={reduced} />}
+        {mounted && <EmblemStage gridRef={grid} visible={visible} reduced={reduced} onFail={onFail} />}
       </section>
     </div>
   );

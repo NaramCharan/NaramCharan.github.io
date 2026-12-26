@@ -41,6 +41,8 @@ type Props = {
   onReady: () => void;
   /** Light reached the terminal: a ring (weak), the beam or a pulse (strong). */
   onLand: (strength: number) => void;
+  /** For the stand-in in HoloStage, when this file can't be fetched. */
+  onFail: () => void;
 };
 
 /**

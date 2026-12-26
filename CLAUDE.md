@@ -156,8 +156,8 @@ content is REAL, sourced from naramcharan.me.
 ## Motion system (2026-12, user request: "make the animation more", anime.js, inspired by animejs.com)
 Supersedes the "calm motion" / CSS card reveal notes further down. One signature move per
 section, so don't reuse one section's move in another:
-- **Hero** (`IntroDashboard.choreograph`, `HeroDial`, `DotGrid`): letters slide in from
-  alternate sides inside a tick dial (one arc per project, gold = `demo`); on scroll the dial
+- **Hero** (CSS for the opening, `IntroDashboard.choreograph` for the scroll, `HeroDial`, `DotGrid`):
+  letters slide in from alternate sides inside a tick dial (one arc per project, gold = `demo`); on scroll the dial
   lands on the 3D reactor's rim and hands over, then the name assembles from loose letters.
 - **Headings** (`SectionHeading`): tick ruler whose playhead follows the scroll; letters rise.
 - **Projects** (`printCard` + the holotable, see "3D stages"): a scan line prints the card and the
@@ -169,6 +169,21 @@ section, so don't reuse one section's move in another:
   pulse loops and lights the models that have projects.
 - **Contact** (`powerOn` + `contact3d/`): the reactor lights, its beam draws the terminal upward,
   then it types; `DotGrid interactive` rings on press and Copy email sends a pulse up the beam.
+
+**Animation first (2026-12-27, user decision: "i only need that animation not the static first").**
+Nobody may see a finished version that then starts to animate. How each part keeps to it:
+- The server's HTML holds the hero's opening and its still version. The Tailwind variant `boot:`
+  (`scripting: enabled` and no reduced motion) picks one before the first paint, so the opening is
+  CSS keyframes ("The hero's opening" in `globals.css`: `[data-boot]`, `.boot-letter`, `.hd-tick`,
+  `.hd-arc`, `.hd-hand`) and doesn't wait for React. `useMotionWish()` is "unknown" until hydration.
+- `useStage().coming` means "the 3D will build itself here". Until it does, show something that
+  waits and moves (`.holo-wait`, the spinning emblem ring, the bare conduit panel), never the
+  picture or the flat drawing. Those are only for no GPU, a failed load and reduced motion, so
+  every stage needs its `onFail`.
+- Phones: `lib/pictures.ts` takes the picture apart and plays it: `swarm` (Projects), `lockTogether`
+  (emblems, helmet), `ignite` (conduit, projector). Give it the file, not the `<img>`: Chrome
+  decodes an `<img>` again on the page's own thread, which cost 80 ms in mid-scroll.
+- To check, film the first seconds of a section frame by frame. A screenshot can't show it.
 
 Rules: `useMotion(ref, fn)` with `fn` at module level. Markup is always the final state; only
 the script hides things (`data-await`), and only below the fold. Entrances hand elements back
@@ -208,7 +223,8 @@ Every reading section now has one 3D piece of its own; the hero was left alone.
   `reactor3d/parts.tsx`, so changing those changes both.
 - **Contact: the projector** (`components/contact3d/`): the hero's reactor lying face up in a cradle,
   beaming the terminal. It reuses `reactor3d/`, so a change to the hero reactor shows here too.
-- Shared: `three/useStage.ts` (mount one screen early, draw only on screen, and not at all without
+- Shared: `three/useStage.ts` (mount two screens early, and once the visitor has left the hero the
+  rest too, one at a time while the page rests; draw only on screen, and not at all without
   a real GPU) and `three/effort.ts` (one quality level for the whole page, lowered only when the
   GPU really can't keep up). Playwright runs without a GPU, so the browser tests cover the fallbacks: check the 3D
   itself in a browser that has one.
@@ -216,7 +232,7 @@ Every reading section now has one 3D piece of its own; the hero was left alone.
   - three.js compiles a shader the first time it draws it, and the GPU finishes it only then; the
     page froze for 0.9 to 2.3 s a section. So every canvas ends with `<Warm composer={ref}
     onWarm={...}>` from `three/Warm.tsx`, with its `<Environment>` inside, and stays on
-    `frameloop="never"` with the flat version showing until `onWarm`. Warm compiles in the
+    `frameloop="never"` and out of sight until `onWarm`. Warm compiles in the
     background, then draws each kind of part once, unseen. Contact does that last step itself
     (`contact3d/firstDraws.ts`), because of its mirror.
   - Stages get ready one at a time, the nearest first (`three/turns.ts`), and for the first 2.5 s
@@ -255,7 +271,7 @@ Every reading section now has one 3D piece of its own; the hero was left alone.
     - After changing the reactor, an emblem, the holotable, the conduit or the projector, retake the
       pictures: `node scripts/make-stills.mjs` (or one group: `… reactor`). It needs a GPU.
     - Everywhere else nothing gets built while the page scrolls: `turns.ts`, `useStage` and
-      `rested()` wait for 350 ms of stillness. Pictures or flat versions stand in until then.
+      `rested()` wait for 350 ms of stillness. Something that moves stands in until then.
     - Never wait for the GPU with a fence in Safari: `three/idle.ts` knows.
     - Test in Safari's engine too, and with the processor slowed 4 to 6 times. An M4 in Chrome shows
       60 fps for all of it.

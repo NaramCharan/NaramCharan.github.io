@@ -11,3 +11,13 @@ function subscribe(onChange: () => void) {
 export function usePrefersReducedMotion(): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => true);
 }
+
+/**
+ * For what is on screen when the page opens. The server's HTML ("unknown") is
+ * painted up to a second before React takes over, so it must hold both
+ * versions and let CSS pick one: `boot:` in globals.css. Otherwise the still
+ * version shows first and then jumps to the start of the animation.
+ */
+export function useMotionWish(): "unknown" | "still" | "moving" {
+  return useSyncExternalStore(subscribe, () => (window.matchMedia(query).matches ? "still" : "moving"), () => "unknown");
+}

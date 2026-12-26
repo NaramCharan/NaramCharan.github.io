@@ -160,6 +160,26 @@ test('the hero offers the live demo, and old armor links lead home', async ({ pa
   await expect(demo).toHaveAccessibleDescription(/wake/);
 });
 
+test('the page opens with its animation, and only without one with the finished hero', async ({ page, browser }) => {
+  const finished = async (hero: import('@playwright/test').Page, is: boolean) => {
+    await expect(hero.locator('#top h1')).toBeVisible({ visible: is });
+    await expect(hero.locator('.ia-welcome')).toBeVisible({ visible: !is });
+  };
+  // Scripts never arrive: what is left is what everybody sees before React takes over.
+  await page.route(/\.js(\?|$)/, route => route.abort());
+  await page.goto('/');
+  await finished(page, false);
+  await expect(page.locator('.ia-welcome').getByRole('link', { name: /^View Projects/ })).toBeVisible();
+  expect(await page.locator('.boot-letter').count()).toBeGreaterThan(5);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await finished(page, true);
+
+  const plain = await browser.newPage({ javaScriptEnabled: false });
+  await plain.goto('/');
+  await finished(plain, true);
+  await plain.close();
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -177,7 +197,7 @@ test.describe('on a phone', () => {
       await page.waitForTimeout(120);
     }
     for (const name of ['reactor-core', 'project-rsna', 'project-scraper', 'emblem-brain', 'conduit', 'projector']) {
-      const picture = page.locator(`img[src="/stills/${name}.webp"]`);
+      const picture = page.locator(`img[src="/stills/${name}.webp"]`).first(); // copies of it fly in
       await expect(picture).toBeVisible();
       await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(300);
     }
@@ -186,6 +206,26 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: /^Turn it in 3D/ })).toHaveCount(5);
     expect(failed).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('a picture is built from its blocks when it comes up, never shown finished first', async ({ page }) => {
+    await page.goto('/');
+    const slot = page.locator('[data-holo="rsna"]');
+    await expect(slot).toHaveAttribute('data-await', '');
+    // Looks at every frame from here until the picture stands.
+    const seen = slot.evaluate(host => new Promise<string[]>(resolve => {
+      const picture = host.querySelector('img')!;
+      const states: string[] = [];
+      const look = () => {
+        const state = host.hasAttribute('data-await') ? 'waiting' : host.querySelector('canvas') ? 'building' : getComputedStyle(picture).opacity === '0' ? 'loading' : 'finished';
+        if (states.at(-1) !== state) states.push(state);
+        if (state === 'finished') resolve(states);
+        else requestAnimationFrame(look);
+      };
+      look();
+    }));
+    await slot.evaluate(host => window.scrollTo({ top: host.getBoundingClientRect().top + scrollY - 100, behavior: 'instant' }));
+    expect((await seen).filter(state => state !== 'loading')).toEqual(['waiting', 'building', 'finished']);
   });
 
   test('without a GPU the 3D button goes and the pictures stay', async ({ page }) => {
