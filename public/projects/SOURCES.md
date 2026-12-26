@@ -12,3 +12,4 @@
   - Books: price, star rating and title of the 980 books in the scraper’s CSV export, in file order.
   - The Transformer’s shape is drawn from its configuration (4 blocks, 4 heads, 32-character context). It shows structure, not trained weights or output, and its caption says so.
 - Transformer and book-scraper previews (in Project Details) are labelled architecture illustrations, based on their README/configuration. They do not claim execution output.
+- `../stills/project-*.webp`: photographs of the 3D stage above, taken by `scripts/make-stills.mjs`, for phones. They show the same `holo.json` data. The other pictures in `../stills` are of the site's own 3D parts.

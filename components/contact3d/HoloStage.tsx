@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import ArcReactorStatic from "../ArcReactorStatic";
+import Still from "../Still";
 import { useStage } from "../three/useStage";
 
 // If its code doesn't arrive, the drawn reactor stays.
@@ -18,9 +19,9 @@ const LIFT = 32;
  * and takes its width, so the light always ends on the panel's lower edge.
  *
  * Until the 3D has drawn (and for good without WebGL) the drawn reactor lies
- * in its place. The canvas is pure black where there is no light and is
- * screened onto the page, so it has no visible edge. Its section needs
- * `isolate` and a background for that.
+ * in its place; on a phone a picture of the 3D one does. The canvas is pure
+ * black where there is no light and is screened onto the page, so it has no
+ * visible edge. Its section needs `isolate` and a background for that.
  */
 export default function HoloStage({ presses }: { presses: RefObject<number> }) {
   const stage = useRef<HTMLDivElement>(null);
@@ -57,8 +58,11 @@ export default function HoloStage({ presses }: { presses: RefObject<number> }) {
         <div className="absolute inset-x-[8%] -top-1 h-2 bg-[radial-gradient(closest-side,rgba(125,231,245,0.55),transparent)]" />
       </div>
 
+      <div className="absolute bottom-[calc(var(--h)*-0.36)] left-1/2 -z-10 hidden w-max -translate-x-1/2 stills:block" style={{ top: -LIFT }}>
+        <Still name="projector" wide="projector-wide" className="h-full w-auto max-w-none" />
+      </div>
       {!ready && (
-        <>
+        <div className="stills:hidden">
           <div className="absolute top-[42%] left-1/2 -z-10 h-[105%] w-[calc(var(--h)*3.6)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(34,211,238,0.16),transparent)]" />
           <div className="absolute top-[42%] left-1/2 -z-10 size-[calc(var(--h)*2.5)] -translate-x-1/2 -translate-y-1/2 opacity-85 [perspective:calc(var(--h)*6.5)] [&_svg]:max-h-none">
             <div className="size-full [transform:rotateX(74deg)]">
@@ -66,7 +70,7 @@ export default function HoloStage({ presses }: { presses: RefObject<number> }) {
             </div>
           </div>
           <div className="absolute inset-x-0 top-0 -z-10 h-[42%] bg-linear-to-b from-cyan/20 to-cyan/5 [clip-path:polygon(0_0,100%_0,60%_100%,40%_100%)]" />
-        </>
+        </div>
       )}
       {mounted && (
         <div

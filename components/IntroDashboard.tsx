@@ -13,7 +13,9 @@ import ArcReactorStatic from "./ArcReactorStatic";
 import DotGrid from "./DotGrid";
 import HeroDial from "./HeroDial";
 import HeroHud from "./HeroHud";
+import { scrolling } from "./three/scrolling";
 import { useStage } from "./three/useStage";
+import PhoneReactor from "./PhoneReactor";
 
 // Split the three.js bundle out of the initial load.
 const HeroCanvas = dynamic(() => import("./reactor3d/HeroCanvas").catch(() => ({ default: CanvasMissing })), { ssr: false });
@@ -38,7 +40,7 @@ const during = (from: number) => `clamp(0, (var(--p, 0) - ${from}) / 0.16, 1)`;
 function DrawnReactor({ loading }: { loading: boolean }) {
   return (
     <div
-      className="absolute inset-0 [--drop:29.6svh] [--rise:14.1%] sm:[--drop:18.3svh] sm:[--rise:11.3%]"
+      className="absolute inset-0 [--drop:29.6svh] [--rise:14.1%] sm:[--drop:18.3svh] sm:[--rise:11.3%] stills:hidden"
       style={{ "--up": during(0.3), "--parked": during(0.8) } as React.CSSProperties}
     >
       <div
@@ -69,8 +71,9 @@ function DrawnReactor({ loading }: { loading: boolean }) {
  *
  * three.js is ~1.1MB and was being fetched and parsed while React was still
  * hydrating: 450ms before the page would answer a tap. The reactor is faint
- * until you scroll, so wait for the main thread to go idle, or for the first
- * scroll, whichever comes first.
+ * until you scroll, so wait for the main thread to go idle, and for the scroll
+ * to rest: running it holds up a slow laptop for 100 to 150ms. Phones never
+ * load it (useStage) and get PhoneReactor.
  */
 function ReactorStage() {
   const box = useRef<HTMLDivElement>(null);
@@ -81,26 +84,26 @@ function ReactorStage() {
   const [failed, setFailed] = useState(false);
   const [onFail] = useState(() => () => setFailed(true));
   useEffect(() => {
+    let wait: ReturnType<typeof setTimeout>;
     const start = () => {
-      cleanup();
-      setIdle(true);
+      if (scrolling()) wait = setTimeout(start, 100);
+      else setIdle(true);
     };
     // Safari only shipped requestIdleCallback recently, so fall back to a timer.
     const canIdle = typeof window.requestIdleCallback === "function";
     const id = canIdle ? window.requestIdleCallback(start, { timeout: 1500 }) : window.setTimeout(start, 700);
-    function cleanup() {
-      window.removeEventListener("scroll", start);
+    return () => {
+      clearTimeout(wait);
       if (canIdle) window.cancelIdleCallback(id);
       else clearTimeout(id);
-    }
-    window.addEventListener("scroll", start, { passive: true });
-    return cleanup;
+    };
   }, []);
   return (
     // Faint at rest (scattered parts can't glint over the identity text), full
     // strength as soon as the scroll assembly begins.
     <div ref={box} data-p aria-hidden className="absolute inset-0" style={{ opacity: "calc(0.25 + var(--p, 0) * 6)", backgroundImage: BACKDROP }}>
       {!covered && <DrawnReactor loading={!unsupported && !failed} />}
+      <PhoneReactor />
       {idle && mounted && (
         <div
           className={`absolute inset-0 transition-opacity duration-700 ${ready ? "" : "opacity-0"}`}

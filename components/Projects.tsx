@@ -11,6 +11,8 @@ import SectionHeading from "./SectionHeading";
 import ProjectHologram from "./ProjectHologram";
 import HudPanel from "./HudPanel";
 import { useStage } from "./three/useStage";
+import { useStills } from "./three/useStills";
+import Still from "./Still";
 
 const HoloStage = dynamic(() => import("./holo/HoloStage").catch(() => ({ default: StageMissing })), { ssr: false });
 
@@ -163,17 +165,49 @@ function ProjectCard({ p, onBrief }: { p: Project; onBrief: (p: Project) => void
 /** Under the first two shapes. The X-ray has no readouts: a single point of it says nothing. */
 const HINTS = ["Drag to turn it.", "Drag to turn it, or pick out a single block."];
 
-/** One project: its card, and the slot its 3D shape stands in. */
-function ProjectRow({ p, hint, onBrief }: { p: Project; hint?: string; onBrief: (p: Project) => void }) {
+/** On a phone: a picture until its button is pressed, then the 3D shape, once it is ready. */
+type Shown = "picture" | "loading" | "live";
+
+/**
+ * One project: its card, and the slot its 3D shape stands in. The slot holds a
+ * picture of the shape, which shows wherever the 3D doesn't (yet).
+ */
+function ProjectRow({
+  p,
+  hint,
+  shown,
+  picture,
+  onAsk,
+  onBrief,
+}: {
+  p: Project;
+  hint?: string;
+  shown: Shown;
+  picture: boolean;
+  onAsk?: () => void;
+  onBrief: (p: Project) => void;
+}) {
   return (
     <div className="holo-row flex flex-col pb-14 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:pb-0">
       <figure className="holo-figure relative order-first lg:order-last lg:pt-[calc(100dvh-15.5rem)]">
-        <div aria-hidden data-holo={p.id} className="holo-slot h-(--slot-height) lg:absolute lg:inset-0 lg:h-auto" />
+        <div aria-hidden data-holo={p.id} data-shown={shown} className="holo-slot relative h-(--slot-height) lg:absolute lg:inset-0 lg:h-auto">
+          {picture && <Still name={`project-${p.id}`} className="holo-still" />}
+        </div>
         {/* On wide screens the caption waits at the foot of the screen while its project passes. */}
         <figcaption data-holo-caption className="pointer-events-none select-none pb-6 pt-1 lg:sticky lg:top-[calc(100dvh-7.75rem)] lg:pb-4 lg:pl-6 lg:pt-0">
           <p className="font-[family-name:var(--font-display)] text-lg font-semibold text-text">{p.stage.title}</p>
           <p className="mt-1 max-w-[52ch] text-sm leading-relaxed text-text-muted">{p.stage.text}</p>
-          {hint && <p className="holo-hint mt-1.5 text-xs text-cyan-bright">{hint}</p>}
+          {hint && <p className="holo-hint mt-1.5 text-xs text-cyan-bright stills:hidden">{hint}</p>}
+          {onAsk && (
+            <button
+              onClick={onAsk}
+              disabled={shown !== "picture"}
+              aria-label={shown === "picture" ? `Turn it in 3D: ${p.stage.title}` : undefined}
+              className="pointer-events-auto mt-3 hidden min-h-11 items-center rounded-md border border-cyan/40 px-4 text-sm text-cyan-bright disabled:border-transparent disabled:px-0 disabled:text-text-muted stills:inline-flex"
+            >
+              {shown === "picture" ? "Turn it in 3D" : shown === "loading" ? "Building the 3D shape…" : (hint ?? HINTS[1])}
+            </button>
+          )}
         </figcaption>
       </figure>
       <div className="lg:pb-[26vh]">
@@ -189,20 +223,33 @@ export default function Projects() {
   const track = useRef<HTMLElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const reduced = usePrefersReducedMotion();
-  const { mounted, visible, unsupported } = useStage(track);
+  const stills = useStills();
+  const [pressed, setPressed] = useState<number | null>(null);
+  const asked = stills ? pressed : null; // on a phone: the one shape that is live
+  const [live, setLive] = useState(false);
+  const [covered, setCovered] = useState(false);
+  const { mounted, visible, unsupported } = useStage(track, asked !== null);
   const [failed, setFailed] = useState(false);
   const onFail = useCallback(() => setFailed(true), []);
-  const flat = unsupported || failed; // cards only: they say everything without the stage
+  const onLive = useCallback(() => {
+    setLive(true);
+    setTimeout(() => setCovered(true), 700); // the pictures have faded out; the ones further down are never fetched
+  }, []);
+  const broken = unsupported || failed;
+  const flat = broken && asked === null; // cards only: they say everything without the stage. A phone keeps its pictures.
+  const shown = (i: number): Shown => (asked !== i || broken ? "picture" : live ? "live" : "loading");
   return (
-    <section ref={track} id="projects" data-stage={flat ? "off" : mounted ? "on" : undefined} className="relative scroll-mt-20 [--slot-height:min(92vw,27rem)]">
+    <section ref={track} id="projects" data-stage={flat ? "off" : mounted && !broken ? "on" : undefined} data-live={(live && asked === null) || undefined} className="relative scroll-mt-20 [--slot-height:min(92vw,27rem)]">
       <div aria-hidden className="pointer-events-none absolute inset-0">
         <div className="holo-stage sticky top-0 h-lvh lg:ml-[46%]">
-          {mounted && !flat && <HoloStage track={track} tip={tip} visible={visible} reduced={reduced} onFail={onFail} />}
+          {mounted && !broken && <HoloStage track={track} tip={tip} only={asked} visible={visible} reduced={reduced} onLive={onLive} onFail={onFail} />}
         </div>
       </div>
       <div className="relative z-10 mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">
         <SectionHeading index="01" title="Selected Projects" subtitle={`Medical imaging, forecasting, and the pipelines behind them.${flat ? "" : " Each one stands with its real data, built block by block."}`} />
-        {ordered.map((p, i) => <ProjectRow key={p.id} p={p} hint={HINTS[i]} onBrief={setActive} />)}
+        {ordered.map((p, i) => (
+          <ProjectRow key={p.id} p={p} hint={HINTS[i]} shown={shown(i)} picture={stills || !covered} onAsk={broken ? undefined : () => setPressed(i)} onBrief={setActive} />
+        ))}
       </div>
       <div ref={tip} aria-hidden className="holo-tip" />
       <ProjectHologram project={active} onClose={close} />

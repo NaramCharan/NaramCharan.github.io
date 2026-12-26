@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type RefObject } from "react";
 import { scrolling } from "./scrolling";
+import { useStills } from "./useStills";
 
 let supported: boolean | undefined;
 /**
@@ -25,14 +26,17 @@ function hasGpu() {
  * never paid for by someone who doesn't scroll that far; it stays false
  * without a GPU to draw it (`unsupported`), and the section must read fine that way.
  * `visible` follows the screen: pass it to `frameloop`.
+ * On a phone it never mounts: the section shows its picture instead, unless
+ * the visitor has `asked` for the real thing.
  */
-export function useStage(ref: RefObject<Element | null>) {
+export function useStage(ref: RefObject<Element | null>, asked = false) {
+  const off = useStills() && !asked;
   const [mounted, setMounted] = useState(false);
   const [unsupported, setUnsupported] = useState(false);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || off) return;
     // The next section is already near when the page loads. For the first
     // seconds the hero gets the page to itself, unless the visitor moves on.
     // Opening a canvas holds up a frame or two, so that waits for the scroll to rest.
@@ -40,7 +44,7 @@ export function useStage(ref: RefObject<Element | null>) {
     const start = () => {
       const { top, bottom } = el.getBoundingClientRect();
       const here = top < window.innerHeight && bottom > 0;
-      if (!here && (performance.now() < 2500 || scrolling())) return void (wait = setTimeout(start, 100));
+      if (scrolling() || (!here && performance.now() < 2500)) return void (wait = setTimeout(start, 100));
       near.disconnect();
       if (hasGpu()) setMounted(true);
       else setUnsupported(true);
@@ -60,6 +64,6 @@ export function useStage(ref: RefObject<Element | null>) {
       near.disconnect();
       on.disconnect();
     };
-  }, [ref]);
-  return { mounted, visible, unsupported };
+  }, [ref, off]);
+  return { mounted: mounted && !off, visible, unsupported };
 }

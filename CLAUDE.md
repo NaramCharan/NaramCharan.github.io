@@ -243,11 +243,27 @@ Every reading section now has one 3D piece of its own; the hero was left alone.
       see-through groups cost more than all the 3D.
     - No `backdrop-blur` on phones. Below lg the Projects canvas is one slot high and moves from
       slot to slot, instead of a full screen that follows the scroll.
+  - **Phones get pictures (third round, same day: "Still lags").** Two causes were left. A scroll
+    down the page opened 7 WebGL canvases and compiled about 118 shaders; and Safari (every iPhone
+    browser) stops the page 60 to 100 ms whenever it is asked about the GPU (`fenceSync`), which
+    Chrome never showed. So:
+    - Phones and upright tablets (`(pointer: coarse) and (width < 64rem)`: `useStills()` in code,
+      `stills:` in Tailwind) never load three.js on the way down. `Still.tsx` shows pictures of the
+      real scenes from `public/stills`, and `PhoneReactor.tsx` flies the hero's reactor together
+      from four of them. "Turn it in 3D" under a project loads the live one, in that slot only
+      (`only` in `holo/HoloStage.tsx`). A browser test checks that no three.js arrives by itself.
+    - After changing the reactor, an emblem, the holotable, the conduit or the projector, retake the
+      pictures: `node scripts/make-stills.mjs` (or one group: `… reactor`). It needs a GPU.
+    - Everywhere else nothing gets built while the page scrolls: `turns.ts`, `useStage` and
+      `rested()` wait for 350 ms of stillness. Pictures or flat versions stand in until then.
+    - Never wait for the GPU with a fence in Safari: `three/idle.ts` knows.
+    - Test in Safari's engine too, and with the processor slowed 4 to 6 times. An M4 in Chrome shows
+      60 fps for all of it.
   - Animations off screen still cost: `PauseOffScreen` rests the endless ones of every section that
     is out of view. When measuring with vsync off, keep one small element moving, or the browser's
     idle wait after a frame counts as cost.
   - The About helmet falls back to a still of itself (`public/models/mark3-helmet.webp`, same CC BY
-    credit) without a GPU.
+    credit) without a GPU, and on phones.
   - 3D code loads through `dynamic(() => import(...).catch(...))`, so a failed download leaves the
     flat version instead of an empty space.
 - A canvas with NEUTRAL tone mapping renders `#05080f` darker than the page. Use

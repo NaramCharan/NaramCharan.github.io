@@ -8,6 +8,7 @@ import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing"
 import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import * as THREE from "three";
 import Pace from "../three/Pace";
+import { rested } from "../three/scrolling";
 import Warm from "../three/Warm";
 import { isTouch, movingPace, useSharpness } from "../three/effort";
 import { prepareGeometry } from "../reactor3d/parts";
@@ -229,11 +230,13 @@ export default function HoloCanvas({ stage, lift, presses, still, running, onRea
   const panel = useMemo<Panel>(() => ({ half: 3, bottom: 0.9 }), []);
   useEffect(() => {
     let gone = false;
-    prepareGeometry().then(() => {
-      if (gone) return;
-      buildCradle();
-      setBuilt(true);
-    });
+    prepareGeometry()
+      .then(rested)
+      .then(() => {
+        if (gone) return;
+        buildCradle();
+        setBuilt(true);
+      });
     return () => void (gone = true);
   }, []);
   if (!built) return null;

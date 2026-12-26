@@ -9,6 +9,7 @@ import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing
 import * as THREE from "three";
 import { loadHolo, type Shape } from "@/lib/holo";
 import Pace from "../three/Pace";
+import { rested } from "../three/scrolling";
 import Warm from "../three/Warm";
 import { isTouch, movingPace, useSharpness } from "../three/effort";
 import Platform from "./Platform";
@@ -74,12 +75,14 @@ const SWEEPS = [
 function Scene({
   track,
   tip,
+  only,
   loaded,
   reduced,
   pace,
 }: {
   track: RefObject<HTMLElement | null>;
   tip: RefObject<HTMLElement | null>;
+  only: number | null;
   loaded: Loaded;
   reduced: boolean;
   pace: RefObject<number>;
@@ -89,7 +92,7 @@ function Scene({
   useEffect(() => () => swarm.dispose(), [swarm]);
 
   const table = useRef<THREE.Group>(null);
-  const state = useRef({ at: 0, sweep: 0, spin: 0, turn: 0, tilt: 0, speed: 0, held: false, x: -1, y: -1, moved: false, frame: 0, place: 0 });
+  const state = useRef({ at: 0, sweep: 0, spin: 0, turn: 0, tilt: 0, speed: 0, held: false, x: -1, y: -1, moved: false, frame: 0, place: 0, only: null as number | null });
   const invalidate = useThree((s) => s.invalidate);
   const gl = useThree((s) => s.gl);
 
@@ -100,9 +103,11 @@ function Scene({
     const s = state.current;
     const slot = (e: Event) => (e.target as Element).closest?.<HTMLElement>("[data-holo]");
     let last = 0;
+    let touched = false;
     const down = (e: PointerEvent) => {
       const target = slot(e);
       if (!target || e.button) return;
+      touched = e.pointerType !== "mouse";
       s.held = true;
       s.x = last = e.clientX; // a tap has no move to tell where it is
       s.y = e.clientY;
@@ -125,7 +130,7 @@ function Scene({
       s.moved = true;
     };
     const leave = (e: PointerEvent) => {
-      if (e.type === "pointerleave" && e.pointerType !== "mouse") return; // a tap keeps its readout until the next touch
+      if (e.type === "pointerleave" && e.pointerType !== "mouse") return; // a tap keeps its readout until the next touch, or until the page scrolls
       s.held = false;
       s.x = -1;
       s.moved = true;
@@ -135,17 +140,24 @@ function Scene({
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", leave);
     el.addEventListener("pointerleave", leave);
-    const still = () => invalidate();
-    if (reduced) addEventListener("scroll", still, { passive: true });
+    const scroll = () => {
+      if (touched && !s.held && s.x >= 0) {
+        s.x = -1;
+        s.moved = true;
+        if (tip.current) tip.current.dataset.on = ""; // the canvas may be off screen by now, and draw no more
+      }
+      if (reduced) invalidate();
+    };
+    addEventListener("scroll", scroll, { passive: true });
     return () => {
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", leave);
       el.removeEventListener("pointerleave", leave);
-      removeEventListener("scroll", still);
+      removeEventListener("scroll", scroll);
     };
-  }, [track, invalidate, reduced]);
+  }, [track, tip, invalidate, reduced]);
 
   useFrame(({ camera: cam, size, clock }, delta) => {
     const s = state.current;
@@ -164,6 +176,11 @@ function Scene({
     slots.forEach((r, i) => {
       if (r.top < line) target = Math.max(target, i + 1);
     });
+    if (only !== null) {
+      target = only + 1;
+      if (s.only !== only) s.at = only; // it builds itself out of the shape before it
+      s.only = only;
+    }
     if (reduced) s.at = target;
     else {
       const gap = target - s.at;
@@ -272,14 +289,20 @@ function Scene({
 export default function HoloStage({
   track,
   tip,
+  only,
   visible,
   reduced,
+  onLive,
   onFail,
 }: {
   track: RefObject<HTMLElement | null>;
   tip: RefObject<HTMLElement | null>;
+  /** On a phone: the one project whose shape was asked for. The canvas stays in its slot. */
+  only: number | null;
   visible: boolean;
   reduced: boolean;
+  /** Called once there is something to see: the pictures in the slots can go. */
+  onLive: () => void;
   onFail: () => void;
 }) {
   const failed = useRef(onFail);
@@ -293,7 +316,7 @@ export default function HoloStage({
   useEffect(() => {
     let gone = false;
     loadHolo().then(
-      (data) => !gone && setLoaded(data),
+      (data) => rested().then(() => !gone && setLoaded(data)),
       () => !gone && failed.current(),
     );
     return () => void (gone = true);
@@ -321,14 +344,14 @@ export default function HoloStage({
       },
       { rootMargin: matchMedia("(width < 64rem)").matches ? "15% 0px" : "0px" }, // time to get into the slot
     );
-    slots.forEach((n) => on.observe(n));
+    slots.filter((_, i) => only === null || i === only).forEach((n) => on.observe(n));
     const grown = new ResizeObserver(move); // text above can still change height, as fonts load
     grown.observe(el);
     return () => {
       on.disconnect();
       grown.disconnect();
     };
-  }, [track, loaded]);
+  }, [track, loaded, only]);
   if (!loaded) return null;
   const running = warm && visible && near;
 
@@ -360,12 +383,18 @@ export default function HoloStage({
       </directionalLight>
       <directionalLight position={[6, 2.5, 3]} intensity={0.8} color="#4fc6e0" />
       <directionalLight position={[2, 4, -7]} intensity={2.2} color="#49b8d4" />
-      <Scene track={track} tip={tip} loaded={loaded} reduced={reduced} pace={pace} />
+      <Scene track={track} tip={tip} only={only} loaded={loaded} reduced={reduced} pace={pace} />
       <EffectComposer ref={composer} multisampling={4}>
         <Bloom intensity={0.7} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur levels={touch ? 6 : 8} radius={0.6} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
-      <Warm composer={composer} onWarm={() => setWarm(true)}>
+      <Warm
+        composer={composer}
+        onWarm={() => {
+          setWarm(true);
+          onLive();
+        }}
+      >
         <Environment resolution={256} frames={1}>
           <Lightformer intensity={4} color="#f4fbff" position={[-2, 6, 4]} rotation-x={Math.PI / 3} scale={[9, 1.6, 1]} />
           <Lightformer intensity={1.8} color="#dff6ff" position={[-7, 2, 2]} rotation-y={Math.PI / 2.4} scale={[2, 7, 1]} />
