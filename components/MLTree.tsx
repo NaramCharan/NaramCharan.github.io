@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { createTimeline, stagger } from "animejs";
+import { createTimeline, stagger, type Timeline } from "animejs";
 import { ML_TREE, type TreeModel } from "@/lib/mlTree";
 import { projects } from "@/lib/content";
 import { EASE } from "@/lib/motion";
 import { useMotion, type Motion } from "@/lib/useMotion";
+import ConduitStage from "./tree3d/ConduitStage";
+import { conduit, markDrawn, PATH, restConduit, whenDrawn } from "./tree3d/signal";
 
 /**
  * The ML taxonomy, projected as a hologram.
@@ -30,25 +32,47 @@ const projectById = new Map(projects.map((p) => [p.id, p]));
 
 const onScreen = (el: Element) => el.getClientRects().length > 0; // only one trunk is laid out per breakpoint
 
+const LOCKED = 1750; // ms: the conduit's parts are seated and the gas may strike
+const SEND = 3300; // a pulse leaves the root
+const TRAVEL = 1500; // and needs this long to reach the branches
+const passes = (at: number) => SEND + at * TRAVEL;
+
 /**
- * The tree grows from its root: the trunk draws, the branches land, the
- * models file in. After that a signal keeps leaving the root, splits at the
- * question, and lights every model it reaches that has a project behind it.
+ * The tree grows from its root: the conduit locks together and its gas
+ * ignites downward, the branches land, the models file in. After that a pulse
+ * keeps leaving the root, splits at the question, and lights every model it
+ * reaches that has a project behind it.
+ *
+ * `conduit` is the 3D machine (components/tree3d). The SVG lines run the same
+ * score for visitors without WebGL.
  */
 function grow(m: Motion) {
   const { root } = m;
   const top = root.querySelector<HTMLElement>("[data-top]");
   const trunk = m.all<SVGPathElement>(".ml-trunk-line").filter(onScreen);
   const signal = m.all<SVGPathElement>(".ml-signal").filter(onScreen);
+  let loop: Timeline | undefined;
+  m.cleanup(restConduit);
 
   m.onEnter(top, () => {
     const lines = m.draw(trunk);
-    m.scramble(root.querySelector<HTMLElement>("[data-root-label]"), { chars: "A-Z", revealRate: 22 });
+    m.scramble(root.querySelector<HTMLElement>("[data-root-label]"), { chars: "A-Z", revealRate: 22, delay: 350 });
     m.entrance((tl) => {
-      tl.add(m.all(".ml-tree-root"), { opacity: [0, 1], scale: [0.7, 1], duration: 900, ease: "outBack(1.6)" }, 0)
-        .add(lines, { draw: ["0 0", "0 1"], duration: 800, ease: "inOutQuad", delay: stagger(220, { start: 0 }) }, 450)
-        .add(m.all("[data-question]"), { opacity: [0, 1], duration: 500 }, 700);
+      tl.add(m.all("[data-root-text]"), { opacity: [0, 1], duration: 600 }, 350)
+        .add(m.all("[data-question]"), { opacity: [0, 1], y: [8, 0], duration: 900 }, 1250)
+        .add(lines, { draw: ["0 0", "0 1"], duration: 700, ease: "inOutQuad", delay: stagger(200, { start: 0 }) }, LOCKED);
     });
+    // If three.js is still loading, the line drawing stands in and the machine builds over it.
+    Object.assign(conduit, { build: 0, lit: 0 });
+    m.cleanup(
+      whenDrawn(() => {
+        m.entrance((tl) => {
+          tl.add(conduit, { build: [0, 1], duration: 1900, ease: "linear" }, 0)
+            .add(conduit, { lit: [0, 1], duration: 1250, ease: "inOutSine" }, LOCKED);
+        });
+        loop?.restart(); // the first pulse waits for the machine
+      }),
+    );
   });
 
   m.all(".ml-tree-branch").forEach((branch, i) => {
@@ -73,18 +97,23 @@ function grow(m: Motion) {
   const [stem, ...arms] = m.draw(signal);
   const pass = { draw: ["0 0", "0 0.35", "0.65 1", "1 1"], ease: "linear" };
   m.whileVisible(root, () => {
-    const tl = createTimeline({ loop: true, loopDelay: 1800 });
-    tl.add(signal, { opacity: [1, 1], duration: 1 }, 2600).add(stem, { ...pass, duration: arms.length ? 320 : 900 }, 2600);
-    if (arms.length) tl.add(arms, { ...pass, duration: 1100 }, 2860);
-    m.all(".ml-tree-branch").forEach((branch) => {
-      const lit = [...branch.querySelectorAll("[data-pip=built]")];
-      tl.add(
-        lit,
-        { scale: [1, 2.4, 1], filter: ["brightness(1)", "brightness(2.2)", "brightness(1)"], duration: 700, ease: "outQuad", delay: stagger(110) },
-        3850,
-      );
+    loop = createTimeline({ loop: true, loopDelay: 700 });
+    // starts before the root and runs on past the end, so its tail clears the tubes
+    loop.add(conduit, { pulse: [-0.2, 1.5], duration: 1.7 * TRAVEL, ease: "linear" }, passes(-0.2));
+    loop.add(signal, { opacity: [1, 1], duration: 1 }, SEND).add(stem, { ...pass, duration: PATH.arm[0] * TRAVEL }, SEND);
+    loop.add(arms, { ...pass, duration: (1 - PATH.arm[0]) * TRAVEL }, passes(PATH.arm[0]));
+    m.all(".ml-tree-branch").forEach((branch, i) => {
+      // Stacked on a phone, the conduit only plugs into the first branch.
+      const docks = i === 0 || arms.length > 1 ? [...branch.querySelectorAll("[data-dock]")] : [];
+      loop!
+        .add(docks, { opacity: [0, 1, 0], duration: 1500, ease: "outQuad" }, passes(0.96))
+        .add(
+          [...branch.querySelectorAll("[data-pip=built]")],
+          { scale: [1, 2.4, 1], filter: ["brightness(1)", "brightness(2.2)", "brightness(1)"], duration: 700, ease: "outQuad", delay: stagger(110) },
+          passes(1.08),
+        );
     });
-    return [tl];
+    return [loop];
   });
 }
 
@@ -227,6 +256,16 @@ function Branch({
             : "border-gold/40 bg-gold/[0.06]"
         }`}
       >
+        {/* light spilling into the box when the pulse arrives */}
+        <span
+          aria-hidden
+          data-dock
+          className={`pointer-events-none absolute -inset-px rounded-lg border opacity-0 ${
+            side === "left"
+              ? "border-cyan/80 bg-[radial-gradient(ellipse_55%_120%_at_50%_0%,rgba(34,211,238,0.30),transparent_70%)]"
+              : "border-gold/80 bg-[radial-gradient(ellipse_55%_120%_at_50%_0%,rgba(255,178,62,0.28),transparent_70%)]"
+          }`}
+        />
         <p
           className={`mono text-[10px] tracking-[0.24em] ${
             side === "left" ? "text-cyan" : "text-gold"
@@ -274,6 +313,12 @@ export default function MLTree() {
   const wrapRef = useRef<HTMLDivElement>(null);
   useMotion(wrapRef, grow);
   const [openModels, setOpenModels] = useState<Set<string>>(new Set());
+  const [drawn, setDrawn] = useState(false); // the 3D conduit is on screen
+  const onDrawn = useCallback(() => {
+    setDrawn(true);
+    markDrawn(true);
+  }, []);
+  useEffect(() => () => markDrawn(false), []);
 
   const toggleModel = (id: string) =>
     setOpenModels((prev) => {
@@ -295,6 +340,7 @@ export default function MLTree() {
   return (
     <div
       ref={wrapRef}
+      data-tree
       className="relative overflow-hidden rounded-xl border border-line bg-surface/40 px-4 py-6 sm:px-6"
     >
       {/* holographic wash + scanlines */}
@@ -318,64 +364,64 @@ export default function MLTree() {
           </span>
         </div>
 
-        {/* root + trunk enter together */}
-        <div data-top>
-        <div className="ml-tree-root mx-auto w-fit">
-          <div className="relative rounded-lg border border-cyan/60 bg-cyan/10 px-6 py-3 text-center shadow-[0_0_40px_-10px_rgba(34,211,238,0.6)]">
-            <span className="mono text-[9px] tracking-[0.3em] text-cyan/80">ROOT</span>
-            <p data-root-label className="text-lg font-semibold tracking-tight text-text sm:text-xl">
+        {/* Root and conduit enter together. The page lays out the root plate
+            ([data-root]), the splitter ([data-hub]) and the branch heads; the 3D
+            machine measures them and builds itself to fit. What is drawn here
+            is the fallback: it shows until the machine does. */}
+        <div data-top className="relative z-10 pt-3.5">
+          <ConduitStage drawn={drawn} onDrawn={onDrawn} />
+
+          <div
+            data-root
+            className={`ml-tree-root relative mx-auto flex h-16 w-[212px] flex-col items-center justify-center rounded-lg border text-center transition-colors duration-500 sm:h-[78px] sm:w-[300px] ${
+              drawn ? "border-transparent" : "border-cyan/60 bg-cyan/10"
+            }`}
+          >
+            <span data-root-text className="mono text-[9px] leading-none tracking-[0.3em] text-cyan sm:text-[10px]">ROOT</span>
+            <p data-root-text data-root-label className="mt-1.5 text-[17px] font-semibold leading-none tracking-tight text-text sm:mt-2 sm:text-2xl sm:leading-none">
               {ML_TREE.root}
             </p>
           </div>
-        </div>
 
-        {/* trunk — splits by the one question that decides everything.
-            Below lg the two branches STACK, so a Y-split would fork out to the
-            left and right edges and dead-end in empty space (the gold arm
-            especially, pointing at nothing). Mobile gets a single spine with
-            the question set into it; the fork only appears once there really
-            are two columns to fork into. */}
-        <div className="relative mx-auto flex h-16 w-full max-w-3xl items-center justify-center lg:hidden">
-          <svg
-            viewBox="0 0 100 80"
-            preserveAspectRatio="none"
-            className="absolute inset-0 h-full w-full overflow-visible"
-            aria-hidden
-          >
-            <path
-              className="ml-trunk-line"
-              d="M50 0 V80"
-              fill="none"
-              stroke="var(--color-cyan)"
-              strokeWidth="1.5"
-              opacity="0.65"
-              vectorEffect="non-scaling-stroke"
-            />
-            <path className="ml-signal" d="M50 0 V80" vectorEffect="non-scaling-stroke" />
-          </svg>
-          <span data-question className="mono relative whitespace-nowrap bg-bg px-3 text-[9px] tracking-[0.2em] text-text-dim">
-            WHAT SHAPE IS THE DATA?
-          </span>
-        </div>
-
-        <div className="relative mx-auto hidden h-16 w-full max-w-3xl sm:h-20 lg:block">
-          <svg
-            viewBox="0 0 600 80"
-            preserveAspectRatio="none"
-            className="h-full w-full overflow-visible"
-            aria-hidden
-          >
-            <path className="ml-trunk-line" d="M300 0 V26" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.7" />
-            <path className="ml-trunk-line" d="M300 26 H90 V80" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.55" />
-            <path className="ml-trunk-line" d="M300 26 H510 V80" fill="none" stroke="var(--color-gold)" strokeWidth="1.5" opacity="0.55" />
-            <path className="ml-signal" d="M300 0 V26" />
-            <path className="ml-signal" d="M300 26 H90 V80" />
-            <path className="ml-signal" d="M300 26 H510 V80" style={{ stroke: "var(--color-gold-bright)" }} />
-          </svg>
-          <span data-question className="mono absolute left-1/2 top-[26px] -translate-x-1/2 -translate-y-1/2 bg-bg px-2 text-[9px] tracking-[0.2em] text-text-dim">
-            WHAT SHAPE IS THE DATA?
-          </span>
-        </div>
+          {/* Splits by the one question that decides everything. Below lg the two
+              branches STACK, so a fork would dead-end in empty space: there it is
+              a single spine, and the fork only appears once there really are two
+              columns to fork into. */}
+          <div className="relative h-48 lg:h-60">
+            <div aria-hidden className={`transition-opacity duration-500 ${drawn ? "opacity-0" : ""}`}>
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full lg:hidden">
+                <path className="ml-trunk-line" d="M50 0 V100" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.65" vectorEffect="non-scaling-stroke" />
+                <path className="ml-signal" d="M50 0 V100" vectorEffect="non-scaling-stroke" />
+              </svg>
+              {/* spans exactly from the middle of one column to the middle of the other */}
+              <svg viewBox="0 0 100 240" preserveAspectRatio="none" className="absolute inset-y-0 left-[calc(25%-8px)] hidden h-full w-[calc(50%+16px)] overflow-visible lg:block">
+                <path className="ml-trunk-line" d="M50 0 V128" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.7" vectorEffect="non-scaling-stroke" />
+                <path className="ml-trunk-line" d="M50 128 H0 V240" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.55" vectorEffect="non-scaling-stroke" />
+                <path className="ml-trunk-line" d="M50 128 H100 V240" fill="none" stroke="var(--color-gold)" strokeWidth="1.5" opacity="0.55" vectorEffect="non-scaling-stroke" />
+                <path className="ml-signal" d="M50 0 V128" vectorEffect="non-scaling-stroke" />
+                <path className="ml-signal" d="M50 128 H0 V240" vectorEffect="non-scaling-stroke" />
+                <path className="ml-signal" d="M50 128 H100 V240" style={{ stroke: "var(--color-gold-bright)" }} vectorEffect="non-scaling-stroke" />
+              </svg>
+            </div>
+            <span
+              aria-hidden
+              data-hub
+              className={`absolute inset-x-0 top-[52px] mx-auto size-[68px] transition-opacity duration-500 lg:top-[76px] lg:size-[104px] ${drawn ? "opacity-0" : ""}`}
+            >
+              <svg viewBox="0 0 100 100" fill="none" stroke="var(--color-cyan)" strokeLinejoin="round">
+                <circle cx="50" cy="50" r="48" fill="var(--color-bg)" strokeWidth="2" strokeOpacity="0.7" />
+                <circle cx="50" cy="50" r="36" strokeWidth="8" strokeOpacity="0.25" strokeDasharray="16.8 2.05" />
+                <path d="M50 30 L67.3 60 H32.7 Z" fill="var(--color-cyan)" fillOpacity="0.35" strokeWidth="2" />
+              </svg>
+            </span>
+            {/* on phones the question reads across the splitter, on wide screens below it */}
+            <p
+              data-question
+              className="mono absolute inset-x-0 top-[79px] grid -translate-y-1/2 grid-cols-[1fr_96px_1fr] text-xs leading-4 tracking-[0.06em] text-text sm:text-sm sm:leading-4 sm:tracking-[0.14em] lg:top-[194px] lg:block lg:translate-y-0 lg:text-center lg:text-[15px]"
+            >
+              <span className="text-right">WHAT SHAPE</span> <span className="col-start-3">IS THE DATA?</span>
+            </p>
+          </div>
         </div>
 
         {/* the two branches */}

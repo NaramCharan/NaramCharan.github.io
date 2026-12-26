@@ -93,8 +93,9 @@ test('entrances finish, restore their text, and never widen a phone page', async
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   // Scroll like a reader, so every section gets to play.
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  for (let y = 0; y <= height; y += 500) {
+  // Height is read every step: the page grows when the hero swaps to its animated version.
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y <= await height(); y += 500) {
     await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
     await page.waitForTimeout(120);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -108,6 +109,44 @@ test('entrances finish, restore their text, and never widen a phone page', async
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('[data-char], [data-word], main [stroke-dashoffset]')).toHaveCount(0);
   await expect(page.locator('[data-story] p').first()).toHaveCSS('opacity', '1');
+  expect(errors).toEqual([]);
+});
+
+test('section links land on their section, from an address and from the phone menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const top = (id: string) => page.locator(`#${id}`).evaluate(section => Math.round(section.getBoundingClientRect().top));
+  await page.goto('/#projects');
+  await expect.poll(() => top('projects'), { timeout: 10_000 }).toBeLessThan(200);
+  await page.goto('/');
+  await page.locator('#top canvas').first().waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.locator('#mobile-nav a[href="#skills"]').click();
+  await expect.poll(() => top('skills'), { timeout: 10_000 }).toBeLessThan(200);
+  await expect(page.locator('#mobile-nav')).toHaveCount(0);
+});
+
+test('the project stage says what its data says, and its absence costs no content', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => { if (!/WebGL/.test(error.message)) errors.push(error.message); });
+  await page.goto('/');
+  const data = await (await page.request.get('/projects/holo.json')).json();
+  const caption = (id: string) => page.locator(`.holo-row:has([data-holo="${id}"]) figcaption`);
+  const months = [...Buffer.from(data.customers.b64, 'base64')];
+  const left = months.filter(month => month >= 128);
+  await expect(page.locator('[data-holo]')).toHaveCount(5);
+  await expect(caption('walmart')).toContainText(`${data.sales.stores.length} stores and ${data.sales.weeks} weeks`);
+  await expect(caption('walmart')).toContainText(`the ${data.sales.weeks - data.sales.heldOutFrom} weeks`);
+  await expect(caption('churn')).toContainText(`${months.length.toLocaleString('en-US')} customers`);
+  await expect(caption('churn')).toContainText(`${left.filter(month => month - 128 < 2).length} of ${left.length}`);
+  await expect(caption('scraper')).toContainText(`${data.books.pence.length} books`);
+
+  // No data, no stage: the empty slots go and every card is still there.
+  await page.route('**/projects/holo.json', route => route.abort());
+  await page.reload();
+  await page.locator('#projects').scrollIntoViewIfNeeded();
+  await expect(page.locator('#projects')).toHaveAttribute('data-stage', 'off', { timeout: 15_000 });
+  await expect(page.locator('.holo-figure').first()).toBeHidden();
+  await expect(page.locator('#projects article h3')).toHaveCount(5);
   expect(errors).toEqual([]);
 });
 

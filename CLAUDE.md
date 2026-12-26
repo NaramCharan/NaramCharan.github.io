@@ -178,12 +178,15 @@ section, so don't reuse one section's move in another:
   alternate sides inside a tick dial (one arc per project, gold = `demo`); on scroll the dial
   lands on the 3D reactor's rim and hands over, then the name assembles from loose letters.
 - **Headings** (`SectionHeading`): tick ruler whose playhead follows the scroll; letters rise.
-- **Projects** (`printCard`): a scan line prints the card, metric counts up, and each preview
-  clears in its own order (`CLEAR` in Projects.tsx). Hover rings through the preview cells.
-- **Skills** (`bringOnline`): icon draws itself, chips are thrown out of it into place.
+- **Projects** (`printCard` + the holotable, see "3D stages"): a scan line prints the card and the
+  metric counts up while the swarm beside it rebuilds into that project's data.
+- **Skills** (`bringOnline` + `skills3d/`): the emblem locks together and lights, and the chips are
+  thrown out of it into place. The flat icon that draws itself is the no-GPU fallback.
 - **About** (`tellStory`): words light up with the scroll; a light runs down the certificates.
-- **How I Think** (`grow`): tree grows, then a signal loops and lights models with projects.
-- **Contact** (`powerOn`): terminal powers on and types; `DotGrid interactive` rings on press.
+- **How I Think** (`grow` + `tree3d/`): the conduit locks together and ignites from the root, then a
+  pulse loops and lights the models that have projects.
+- **Contact** (`powerOn` + `contact3d/`): the reactor lights, its beam draws the terminal upward,
+  then it types; `DotGrid interactive` rings on press and Copy email sends a pulse up the beam.
 
 Rules: `useMotion(ref, fn)` with `fn` at module level. Markup is always the final state; only
 the script hides things (`data-await`), and only below the fold. Entrances hand elements back
@@ -191,6 +194,48 @@ to CSS when done; loops run only on screen; reduced motion skips all of it. `m.s
 `m.scramble` need elements whose only child is one string (they rewrite the DOM React owns).
 Slide-ins from the right must stay within the 20px gutter or phones get sideways scroll.
 `#contact` must stay a direct child of `<main>` (dialogs set `inert` on it).
+
+## 3D stages (2026-12-25, user request: "make visuals look better with 3d integration … swarm it")
+Every reading section now has one 3D piece of its own; the hero and /armor were left alone.
+- **Projects: the holotable** (`components/holo/`). One full-screen canvas is sticky behind the
+  list. A single instanced swarm of 10,368 chamfered blocks rebuilds itself into each project's
+  REAL data: RSNA = a chest X-ray in relief, Walmart = 45 stores x 143 weeks (gold = the 23
+  forecast weeks), churn = 5,366 customers by tenure (gold = left), Transformer = its 4x4 causal
+  masks (structure only, and the caption says so), scraper = 980 books (height = price, gold =
+  five stars). Drag turns it, pointing at a block reads it out.
+  - `public/projects/holo.json` is packed by `scripts/build-holo-data.py` (run by hand; sources in
+    `public/projects/SOURCES.md`). `lib/holo.ts` turns it into five shapes of position + size per
+    block; `swarm.ts` holds the flight and the lighting in one shader; `Platform.tsx` is the ring.
+    Never swap in made-up data: the captions (`stage` in `lib/content.ts`) quote its counts and a
+    test compares the two.
+  - The page owns the layout: each project has a `[data-holo]` slot (beside the card from `lg`,
+    above it on phones) and the camera shifts so the shape stands in it. Slots also take the
+    pointer, because the canvas lies behind the text.
+  - The sticky stage sits in an absolute wrapper. With a negative margin instead, it stays stuck
+    past the section's end and Skills cuts through it.
+  - `data-stage="off"` (no GPU, or the data failed to load) hides the slots.
+- **Skills: four machined emblems** (`components/skills3d/`): a CNN pyramid (6x6 to 2x2 cells), a
+  decision tree that lights one path, a drum stack, a terminal plate. One hidden WebGL canvas, one
+  emblem in size, draws each in turn and copies it into the 2D canvas inside its card, so they
+  scroll and tilt with the card. `kit.ts` has the shared metals and lathe parts.
+- **How I Think: the conduit** (`components/tree3d/`): a vessel holding the root label, a splitter at
+  the question and two gas tubes into the branch boxes. It measures the DOM (`data-root`,
+  `data-hub`, the branch heads) and fits itself, so change the layout in `MLTree.tsx`, not in 3D.
+  `signal.ts` is the shared state: the anime.js timeline in `MLTree.tsx` drives build, light and
+  pulse. The SVG lines are the fallback until it has drawn. Its metals come from
+  `reactor3d/parts.tsx`, so changing those changes both.
+- **Contact: the projector** (`components/contact3d/`): the hero's reactor lying face up in a cradle,
+  beaming the terminal. It reuses `reactor3d/`, so a change to the hero reactor shows here too.
+- Shared: `three/useStage.ts` (mount one screen early, draw only on screen, and not at all without
+  a real GPU) and `three/WatchFrameRate.tsx` (lower the sharpness only when the GPU really can't
+  keep up). Playwright runs without a GPU, so the browser tests cover the fallbacks: check the 3D
+  itself in a browser that has one.
+- A canvas with NEUTRAL tone mapping renders `#05080f` darker than the page. Use
+  `args={[0.0156, 0.0165, 0.0189]}` for the background or its edges show.
+- `lib/useHashLanding.ts` keeps links like /#projects on their section while the hero grows after
+  load. The phone menu must not animate `height`: framer-motion then calls `scrollTo` and cancels
+  the scroll to the tapped section (the menu was dead on the live site because of it).
+- If a CSS edit doesn't show in dev, save the file again: Turbopack sometimes misses a write.
 
 ## Copy rules from the simulated visitor review (2026-12)
 - Headline metrics lead with the number experts trust: precision next to recall, F1 over

@@ -173,17 +173,18 @@ export default function Navbar() {
           </div>
         </nav>
 
-        {/* Mobile menu panel */}
+        {/* Mobile menu panel. Don't animate its height: framer-motion measures "auto" and then
+            calls scrollTo, which cancels the scroll to the section that was just tapped. */}
         <AnimatePresence>
           {open && (
             <motion.nav
               id="mobile-nav"
               aria-label="Mobile"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
+              initial={{ clipPath: "inset(0% 0% 100% 0%)", opacity: 0 }}
+              animate={{ clipPath: "inset(0% 0% 0% 0%)", opacity: 1 }}
+              exit={{ clipPath: "inset(0% 0% 100% 0%)", opacity: 0 }}
               transition={{ duration: 0.28, ease: EASE }}
-              className="overflow-hidden border-t border-line bg-bg/90 backdrop-blur-md md:hidden"
+              className="absolute inset-x-0 top-full border-y border-line bg-bg/95 backdrop-blur-md md:hidden"
             >
               <ul className="mx-auto max-w-6xl px-6 py-2">
                 {navLinks.map((l, i) => {

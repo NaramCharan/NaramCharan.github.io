@@ -7,6 +7,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { animate, createTimeline, random, scrambleText, stagger, steps } from "animejs";
 import { profile, projects } from "@/lib/content";
+import { useHashLanding } from "@/lib/useHashLanding";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import { useMotion, type Motion } from "@/lib/useMotion";
 import ArcReactorStatic from "./ArcReactorStatic";
@@ -213,6 +214,7 @@ function choreograph(m: Motion) {
  * Reduced motion skips WebGL entirely and shows a static reactor + all content.
  */
 export default function IntroDashboard() {
+  useHashLanding();
   const reduced = usePrefersReducedMotion();
 
   /* three.js is ~1.1MB and was being fetched and parsed while React was still
