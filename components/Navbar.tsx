@@ -70,7 +70,7 @@ export default function Navbar() {
       />
 
       {/* Always visible — the RESUME button must be reachable without scrolling. */}
-      <header className="fixed inset-x-0 top-0 z-[58] border-b border-line bg-bg/70 backdrop-blur-md">
+      <header className="fixed inset-x-0 top-0 z-[58] border-b border-line bg-bg md:bg-bg/70 md:backdrop-blur-md">
         <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <a
             href="#top"
@@ -170,7 +170,7 @@ export default function Navbar() {
               animate={{ clipPath: "inset(0% 0% 0% 0%)", opacity: 1 }}
               exit={{ clipPath: "inset(0% 0% 100% 0%)", opacity: 0 }}
               transition={{ duration: 0.28, ease: EASE }}
-              className="absolute inset-x-0 top-full border-y border-line bg-bg/95 backdrop-blur-md md:hidden"
+              className="absolute inset-x-0 top-full border-y border-line bg-bg/95 md:hidden"
             >
               <ul className="mx-auto max-w-6xl px-6 py-2">
                 {navLinks.map((l, i) => {

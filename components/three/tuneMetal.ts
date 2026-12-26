@@ -9,12 +9,21 @@ const lights = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
   "RE_Direct( directLight,",
   "if ( directLight.color != vec3( 0.0 ) && dot( geometryNormal, directLight.direction ) > 0.0 ) RE_Direct( directLight,",
 );
+/**
+ * On a sharp edge one pixel can catch a light a hundred times brighter than
+ * white, and the bloom turns it into a spark that comes and goes. Three times
+ * white still glows wherever a real highlight covers more than that pixel.
+ */
+const output = `outgoingLight = min( outgoingLight, vec3( 3.0 ) );
+#include <opaque_fragment>`;
 const patch: THREE.Material["onBeforeCompile"] = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", lights);
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <lights_fragment_begin>", lights)
+    .replace("#include <opaque_fragment>", output);
 };
 
 /** For every lit material in `parts`. Call it before they are first drawn. */
-export function skipDarkLights<T extends object>(parts: T) {
+export function tuneMetal<T extends object>(parts: T) {
   Object.values(parts).forEach((m) => m instanceof THREE.MeshStandardMaterial && (m.onBeforeCompile = patch));
   return parts;
 }

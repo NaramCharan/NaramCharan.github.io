@@ -7,6 +7,10 @@ import { projects } from "@/lib/content";
  *
  * Markup only. IntroDashboard animates the `hd-*` classes. Coordinates are
  * rounded so server and client agree.
+ *
+ * It turns with the scroll, so it has a layer of its own that is only moved,
+ * and its lines are see-through by `stroke-opacity`: `opacity` on a group makes
+ * the browser compose each one apart, 120 times a frame.
  */
 const TICKS = 120;
 const STEP = 360 / TICKS;
@@ -30,7 +34,7 @@ const arcs = projects.map((p, i) => {
 export default function HeroDial() {
   return (
     <div aria-hidden className="hd-frame pointer-events-none absolute inset-0 flex items-center justify-center">
-      <svg viewBox="-200 -200 400 400" className="hd-dial size-[clamp(620px,80vh,700px)] shrink-0 overflow-visible">
+      <svg viewBox="-200 -200 400 400" className="hd-dial will-change-transform size-[clamp(620px,80vh,700px)] shrink-0 overflow-visible">
         <g fill="none" strokeLinecap="round">
           {arcs.map((a) => (
             <path
@@ -39,13 +43,13 @@ export default function HeroDial() {
               d={a.d}
               stroke={a.live ? "var(--color-gold)" : "var(--color-cyan)"}
               strokeWidth={a.live ? 2.4 : 1.6}
-              opacity={a.live ? 0.95 : 0.6}
+              strokeOpacity={a.live ? 0.95 : 0.6}
             />
           ))}
         </g>
         <g stroke="var(--color-cyan)" strokeWidth="0.8">
           {Array.from({ length: TICKS }, (_, i) => (
-            <g key={i} transform={`rotate(${i * STEP})`} opacity={i % 10 === 0 ? 0.7 : 0.32}>
+            <g key={i} transform={`rotate(${i * STEP})`} strokeOpacity={i % 10 === 0 ? 0.7 : 0.32}>
               <line className="hd-tick" y1="-182" y2={i % 10 === 0 ? "-171" : "-176"} />
             </g>
           ))}
@@ -59,7 +63,7 @@ export default function HeroDial() {
               y2={i === 0 ? "-168" : "-174"}
               transform={`rotate(${-i * STEP})`}
               stroke={i === 0 ? "var(--color-gold)" : undefined}
-              opacity={((1 - i / TRAIL) ** 1.6).toFixed(3)}
+              strokeOpacity={((1 - i / TRAIL) ** 1.6).toFixed(3)}
             />
           ))}
         </g>

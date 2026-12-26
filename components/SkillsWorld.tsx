@@ -39,14 +39,16 @@ export default function SkillsBackdrop() {
     const root = rootRef.current;
     const world = root?.parentElement;
     const canvas = canvasRef.current;
-    const floor = root?.querySelector<HTMLElement>(".sw-floor");
+    const floor = root?.querySelector<HTMLElement>(".sw-floor > div");
     if (!root || !world || !canvas || !floor) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const rand = mulberry32(42);
-    const stars = Array.from({ length: 700 }, () => {
+    // Phones: fewer and not as sharp. They are painted by the processor while the page scrolls.
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const stars = Array.from({ length: touch ? 320 : 700 }, () => {
       const a = rand() * Math.PI * 2;
       const r = 0.04 + Math.sqrt(rand()) * 1.1;
       return {
@@ -61,7 +63,7 @@ export default function SkillsBackdrop() {
     let w = 0;
     let h = 0;
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, touch ? 1 : 1.5);
       w = canvas.clientWidth;
       h = canvas.clientHeight;
       canvas.width = Math.round(w * dpr);
@@ -119,7 +121,7 @@ export default function SkillsBackdrop() {
       onUpdate: (self) => {
         progress = self.progress;
         // Straight on the floor: a variable on the section restyles every card in it.
-        if (!reduced) floor.style.backgroundPosition = `0 ${(progress * 1800).toFixed(1)}px`;
+        if (!reduced) floor.style.transform = `translateY(${((progress * 1800) % 64).toFixed(1)}px)`;
         kick();
       },
     });
@@ -151,12 +153,14 @@ export default function SkillsBackdrop() {
     <div
       ref={rootRef}
       aria-hidden
-      className="pointer-events-none sticky top-0 -mb-[100dvh] h-dvh overflow-hidden"
+      className="pointer-events-none sticky top-0 -mb-[100lvh] h-lvh overflow-hidden"
     >
       <div className="sw-nebula absolute inset-0" />
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       {/* perspective grid floor — rolls toward you as you scroll */}
-      <div className="sw-floor absolute inset-x-[-50%] bottom-0 h-[55%]" />
+      <div className="sw-floor absolute inset-x-[-50%] bottom-0 h-[55%]">
+        <div />
+      </div>
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_40%,rgba(3,6,12,0.85)_100%)]" />
     </div>
   );

@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { loadHolo, type Shape } from "@/lib/holo";
 import Pace from "../three/Pace";
 import Warm from "../three/Warm";
-import WatchFrameRate from "../three/WatchFrameRate";
+import { isTouch, movingPace, useSharpness } from "../three/effort";
 import Platform from "./Platform";
 import { buildSwarm, FLOOR } from "./swarm";
 
@@ -19,6 +19,10 @@ import { buildSwarm, FLOOR } from "./swarm";
  * into each project's real data as its card comes up. The page owns the
  * layout: every project has a `[data-holo]` slot, and the camera is shifted
  * so the shape always stands in the right one.
+ *
+ * On phones and tablets the canvas is only as big as a slot and sits in the one on screen,
+ * so it scrolls with the page by itself. Following the scroll from behind the
+ * page took a new frame at every step, and still came a moment late.
  */
 
 /** Height on screen from the platform's near edge to the shape's far top, and the point halfway. */
@@ -81,7 +85,7 @@ function Scene({
   pace: RefObject<number>;
 }) {
   const { shapes, readouts } = loaded;
-  const swarm = useMemo(() => buildSwarm(shapes), [shapes]);
+  const swarm = useMemo(() => buildSwarm(shapes, !isTouch()), [shapes]);
   useEffect(() => () => swarm.dispose(), [swarm]);
 
   const table = useRef<THREE.Group>(null);
@@ -100,7 +104,8 @@ function Scene({
       const target = slot(e);
       if (!target || e.button) return;
       s.held = true;
-      last = e.clientX;
+      s.x = last = e.clientX; // a tap has no move to tell where it is
+      s.y = e.clientY;
       target.setPointerCapture(e.pointerId);
     };
     const move = (e: PointerEvent) => {
@@ -175,7 +180,7 @@ function Scene({
 
     // Where on screen the shape belongs, in canvas pixels.
     const frame = (i: number) => {
-      const r = slots[clamp(i - 1, 0, slots.length - 1)];
+      const r = slots[beside ? clamp(i - 1, 0, slots.length - 1) : Number(gl.domElement.dataset.slot) || 0];
       return beside
         ? { x: (r.left + 24 + box.right) / 2 - box.left, y: 64 + (size.height - 64 - 148) / 2, w: box.right - r.left - 44, h: size.height - 64 - 184 }
         : { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top, w: r.width + 24, h: r.height };
@@ -183,7 +188,9 @@ function Scene({
     const a = frame(from);
     const b = frame(from + 1);
     const scale = Math.min(lerp(a.w, b.w, ease) / WIDTH, lerp(a.h, b.h, ease) / height);
-    const distance = size.height / (2 * HALF * scale);
+    // Seen from as far as on a canvas the height of the screen. Up close the platform would bulge out of the slot.
+    const reach = HALF * (beside ? 1 : 0.48);
+    const distance = size.height / (2 * reach * scale);
 
     // Dragging turns the shape; let go and it coasts, then swings back.
     if (!s.held) {
@@ -200,19 +207,20 @@ function Scene({
 
     camera.position.set(0, middle + Math.sin(pitch) * distance, Math.cos(pitch) * distance);
     camera.lookAt(0, middle, 0);
+    camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(reach));
     camera.near = distance * 0.3;
     camera.far = distance * 2.5;
     camera.setViewOffset(size.width, size.height, size.width / 2 - lerp(a.x, b.x, ease), size.height / 2 - lerp(a.y, b.y, ease), size.width, size.height);
     camera.updateMatrixWorld();
 
-    // At rest the stage only drifts: half the frames, and shadows every other one of those, look the same.
+    // At rest the stage only drifts: half the frames look the same. So do shadows in every other one drawn.
     const place = slots[clamp(resting - 1, 0, slots.length - 1)].top - (beside ? 0 : box.top);
     const moving = !settled || s.held || Math.abs(s.speed) > 0.0005 || Math.abs(s.turn) > 0.01 || (!beside && place !== s.place);
     s.place = place;
     s.frame++;
-    pace.current = moving ? 1 : 2;
+    pace.current = moving ? movingPace() : 2;
     gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.needsUpdate = moving || reduced || s.frame % 2 === 0;
+    gl.shadowMap.needsUpdate = reduced || s.frame % 2 === 0;
 
     const u = swarm.uniforms;
     table.current.worldToLocal(u.uEye.value.copy(camera.position));
@@ -277,7 +285,8 @@ export default function HoloStage({
   const failed = useRef(onFail);
   const [near, setNear] = useState(true);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [sharpness, setSharpness] = useState(1.75); // looks the same as 2, with a quarter fewer pixels
+  const [touch] = useState(isTouch);
+  const sharpness = useSharpness(touch ? 1.5 : 1.75); // 1.75 looks the same as 2, with a quarter fewer pixels
   const pace = useRef(1);
   const composer = useRef<Composer>(null);
   const [warm, setWarm] = useState(false);
@@ -289,16 +298,37 @@ export default function HoloStage({
     );
     return () => void (gone = true);
   }, []);
-  // On phones the slots pass by between the cards; draw only while one is on screen.
+  // On phones and tablets the slots pass by between the cards; draw only while one is near, and go and stand in it.
   useEffect(() => {
+    const el = track.current;
+    const stage = el?.querySelector<HTMLElement>(".holo-stage");
+    if (!el || !stage) return;
+    const slots = [...el.querySelectorAll<HTMLElement>("[data-holo]")];
     const seen = new Set<Element>();
-    const on = new IntersectionObserver((entries) => {
-      entries.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)));
-      setNear(seen.size > 0);
-    });
-    track.current?.querySelectorAll("[data-holo]").forEach((n) => on.observe(n));
-    return () => on.disconnect();
-  }, [track]);
+    const move = () => {
+      const middle = (n: Element) => Math.abs(n.getBoundingClientRect().top + n.clientHeight / 2 - window.innerHeight / 2);
+      const slot = slots.filter((n) => seen.has(n)).sort((a, b) => middle(a) - middle(b))[0];
+      const canvas = stage.querySelector("canvas");
+      if (!slot || !canvas) return;
+      canvas.dataset.slot = String(slots.indexOf(slot));
+      stage.style.setProperty("--slot", `${Math.round(slot.getBoundingClientRect().top - el.getBoundingClientRect().top)}px`);
+    };
+    const on = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => (e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)));
+        move();
+        setNear(seen.size > 0);
+      },
+      { rootMargin: matchMedia("(width < 64rem)").matches ? "15% 0px" : "0px" }, // time to get into the slot
+    );
+    slots.forEach((n) => on.observe(n));
+    const grown = new ResizeObserver(move); // text above can still change height, as fonts load
+    grown.observe(el);
+    return () => {
+      on.disconnect();
+      grown.disconnect();
+    };
+  }, [track, loaded]);
   if (!loaded) return null;
   const running = warm && visible && near;
 
@@ -308,11 +338,11 @@ export default function HoloStage({
       camera={{ fov: FOV, position: [0, 2, 20] }}
       frameloop={running ? "demand" : "never"}
       dpr={[1, sharpness]}
+      resize={{ scroll: false }}
       shadows="percentage"
       gl={{ antialias: false, alpha: false, powerPreference: "high-performance" }}
     >
       <Pace pace={pace} running={running && !reduced} />
-      {!reduced && <WatchFrameRate pace={pace} onSlow={() => setSharpness((s) => Math.max(1, s - 0.25))} />}
       {/* The page's #05080f, before the tone mapping deepens it: no seam at the section's edges. */}
       <color attach="background" args={[0.0156, 0.0165, 0.0189]} />
       {/* Low key light from the left, so every block throws its shadow across the next. */}
@@ -321,7 +351,7 @@ export default function HoloStage({
         intensity={3.4}
         color="#fff1e0"
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={touch ? [1024, 1024] : [2048, 2048]}
         shadow-radius={2.2}
         shadow-bias={-0.0006}
         shadow-normalBias={0.012}
@@ -332,7 +362,7 @@ export default function HoloStage({
       <directionalLight position={[2, 4, -7]} intensity={2.2} color="#49b8d4" />
       <Scene track={track} tip={tip} loaded={loaded} reduced={reduced} pace={pace} />
       <EffectComposer ref={composer} multisampling={4}>
-        <Bloom intensity={0.7} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.6} />
+        <Bloom intensity={0.7} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur levels={touch ? 6 : 8} radius={0.6} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
       <Warm composer={composer} onWarm={() => setWarm(true)}>

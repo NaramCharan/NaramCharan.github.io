@@ -9,7 +9,7 @@ import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing
 import * as THREE from "three";
 import Pace from "../three/Pace";
 import Warm from "../three/Warm";
-import WatchFrameRate from "../three/WatchFrameRate";
+import { isTouch, movingPace, useSharpness } from "../three/effort";
 import { prepareGeometry } from "../reactor3d/parts";
 import Beam from "./Beam";
 import { buildCradle } from "./cradle";
@@ -141,7 +141,7 @@ function Director({
     }
 
     // Between rings the machine only drifts: half the frames look the same.
-    pace.current = (show.core >= 0 && show.spread < 3) || show.pulse < 3 || show.scan >= 0 ? 1 : 2;
+    pace.current = (show.core >= 0 && show.spread < 3) || show.pulse < 3 || show.scan >= 0 ? movingPace() : 2;
   });
   return null;
 }
@@ -161,6 +161,7 @@ const Stage = memo(function Stage({
   const cradle = useRef<THREE.Group>(null);
   const get = useThree((s) => s.get);
   const live = useRef(false);
+  const [touch] = useState(isTouch);
   useEffect(() => {
     live.current = true;
     return () => void (live.current = false);
@@ -175,7 +176,7 @@ const Stage = memo(function Stage({
         intensity={2}
         color="#fff3e4"
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={touch ? [1024, 1024] : [2048, 2048]}
         shadow-radius={2.5}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
@@ -189,7 +190,7 @@ const Stage = memo(function Stage({
       <Floor show={show} cradle={cradle} />
 
       <EffectComposer ref={composer} multisampling={4}>
-        <Bloom intensity={0.6} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.62} />
+        <Bloom intensity={0.6} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur levels={touch ? 6 : 8} radius={0.62} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
       <Warm draw={false} composer={composer} onWarm={compiled}>
@@ -217,7 +218,8 @@ const Stage = memo(function Stage({
 });
 
 export default function HoloCanvas({ stage, lift, presses, still, running, onReady, onLand }: Props) {
-  const [sharpness, setSharpness] = useState(1.75); // looks the same as 2, with a quarter fewer pixels
+  const [touch] = useState(isTouch);
+  const sharpness = useSharpness(touch ? 1.5 : 1.75); // 1.75 looks the same as 2, with a quarter fewer pixels
   const [built, setBuilt] = useState(false);
   const [warm, setWarm] = useState(false);
   const [onWarm] = useState(() => () => setWarm(true));
@@ -242,13 +244,13 @@ export default function HoloCanvas({ stage, lift, presses, still, running, onRea
       style={{ pointerEvents: "none" }}
       frameloop={warm && (still || running) ? "demand" : "never"}
       dpr={[1, sharpness]}
+      resize={{ scroll: false }}
       shadows="percentage"
       camera={{ manual: true, near: 4, far: 40 }}
       gl={{ antialias: false, alpha: false, powerPreference: "high-performance" }}
       onCreated={({ gl }) => gl.setClearColor("#000", 1)}
     >
       <Pace pace={pace} running={warm && running && !still} />
-      {!still && <WatchFrameRate pace={pace} onSlow={() => setSharpness((s) => Math.max(1, s - 0.25))} />}
       <Lens stage={stage} lift={lift} panel={panel} />
       <Director
         show={show}

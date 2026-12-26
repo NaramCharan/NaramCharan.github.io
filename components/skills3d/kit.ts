@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { skipDarkLights } from "../three/skipDarkLights";
+import { tuneMetal } from "../three/tuneMetal";
 
 /**
  * Shared workshop for the skill emblems: the same metals, chamfers and gas
@@ -248,7 +248,7 @@ export const GOLD = "#ffa52e";
 
 export function buildMetals() {
   const metal = (o: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ metalness: 1, ...o });
-  return skipDarkLights({
+  return tuneMetal({
     casing: metal({ color: "#5b6b78", roughness: 0.34, anisotropy: 0.7, clearcoat: 0.3, clearcoatRoughness: 0.3 }),
     steel: metal({ color: "#a9b9c4", roughness: 0.26, anisotropy: 0.6 }),
     frame: metal({ color: "#8094a2", roughness: 0.25, anisotropy: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.2 }),

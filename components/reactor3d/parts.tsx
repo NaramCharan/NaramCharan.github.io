@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { skipDarkLights } from "../three/skipDarkLights";
+import { tuneMetal } from "../three/tuneMetal";
 
 /**
  * Geometry and materials for the arc reactor. Everything is generated here:
@@ -373,7 +373,7 @@ export function buildMaterials() {
   const metal = (o: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ metalness: 1, ...o });
   const engraved = engraving();
 
-  return skipDarkLights({
+  return tuneMetal({
     casing: metal({ color: "#5b6b78", roughness: 0.34, anisotropy: 0.7, clearcoat: 0.3, clearcoatRoughness: 0.3 }),
     steel: metal({ color: "#a9b9c4", roughness: 0.26, anisotropy: 0.65 }),
     floor: metal({ color: "#26313a", roughness: 0.46, anisotropy: 0.85 }),

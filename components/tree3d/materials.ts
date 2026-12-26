@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { buildMaterials, type Glow } from "../reactor3d/parts";
-import { skipDarkLights } from "../three/skipDarkLights";
+import { tuneMetal } from "../three/tuneMetal";
 
 /**
  * Metals, copper and lamp glows come from the hero reactor, so the two
@@ -147,7 +147,7 @@ export function buildConduitMaterials() {
     (m.uniforms as unknown as Record<string, { value: THREE.Color }>).uHot.value.set(hot);
     return m;
   };
-  return skipDarkLights({
+  return tuneMetal({
     casing, steel, floor, dark, black, frame, copper, brass, core: core as unknown as Glow & { uniforms: { uTime: { value: number } } }, railGlow,
     /** three.js gives the shadow pass a part's `map`, which is a shader of its own: named here, Warm finds it. */
     frameShadow: new THREE.MeshDepthMaterial({ map: frame.map }),

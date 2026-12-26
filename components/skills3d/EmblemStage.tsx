@@ -15,7 +15,7 @@ import {
 } from "postprocessing";
 import * as THREE from "three";
 import Warm from "../three/Warm";
-import WatchFrameRate from "../three/WatchFrameRate";
+import { isDue, isTouch, onScreenFrame, useSharpness } from "../three/effort";
 import Database from "./Database";
 import DecisionTree from "./DecisionTree";
 import FeaturePyramid from "./FeaturePyramid";
@@ -113,6 +113,8 @@ type View = {
   ctx: CanvasRenderingContext2D;
   onScreen: boolean;
   drawn: boolean;
+  /** The frame it was last drawn in. */
+  at: number;
   hovered: boolean;
   /** Turned enough this frame to need every frame drawn. */
   turning: boolean;
@@ -174,7 +176,7 @@ function Emblems({
       const canvas = emblem?.querySelector("canvas");
       const ctx = canvas?.getContext("2d");
       if (!emblem || !panel || !canvas || !ctx) return [];
-      const view: View = { slot, emblem, panel, canvas, ctx, onScreen: false, drawn: false, hovered: false, turning: true, x: 0, y: 0 };
+      const view: View = { slot, emblem, panel, canvas, ctx, onScreen: false, drawn: false, at: 0, hovered: false, turning: true, x: 0, y: 0 };
       byCanvas.set(canvas, view);
       io.observe(canvas);
       panel.addEventListener(
@@ -213,7 +215,7 @@ function Emblems({
     const finish = new EffectPass(
       camera,
       // Only real light sources are brighter than 1, so only they bloom.
-      new BloomEffect({ intensity: 0.6, luminanceThreshold: 1, luminanceSmoothing: 0.3, mipmapBlur: true, radius: 0.6, levels: 6 }),
+      new BloomEffect({ intensity: 0.6, luminanceThreshold: 1, luminanceSmoothing: 0.3, mipmapBlur: true, radius: 0.6, levels: isTouch() ? 5 : 6 }),
       new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL }),
       new GlowAlpha(),
     );
@@ -260,21 +262,35 @@ function Emblems({
     });
   }, -1);
 
-  /* ── draw each emblem on screen, one after another ── */
+  /* ── draw the emblems on screen, one after another ── */
   const frame = useRef(0);
+  const last = useRef(-Infinity);
+  const [perFrame] = useState(() => (isTouch() ? 1 : 2));
   useFrame((_, delta) => {
     const c = composerRef.current;
     if (!c || lost.current) return;
+    const now = performance.now();
+    if (!reduced) {
+      onScreenFrame(now);
+      if (!isDue(now - last.current, 1)) return;
+    }
+    last.current = now;
     frame.current++;
     const source = gl.domElement;
     // Off-screen emblems are drawn once, one a frame, so they arrive in their card instead of fading in over the flat icon.
     const early = views.current.find((v) => !v.drawn && !v.onScreen);
-    views.current.forEach((v) => {
-      if (!v.onScreen && v !== early && !(reduced && !v.drawn)) return;
+    // The ones that have waited longest go first, so four in view cost no more than two.
+    const due = views.current
+      .filter((v) => {
+        if (!v.onScreen) return v === early || (reduced && !v.drawn);
+        // At rest an emblem only drifts: every other frame is plenty, and halves the work.
+        const atRest = v.drawn && v.slot.age > LIT + 2 && !v.hovered && !v.turning;
+        return frame.current - v.at > (atRest ? 1 : 0);
+      })
+      .sort((a, b) => a.at - b.at);
+    (reduced ? due : due.slice(0, perFrame)).forEach((v) => {
       const index = slots.indexOf(v.slot);
-      // At rest an emblem only drifts: every other frame is plenty, and halves the work.
-      const atRest = v.drawn && v.slot.age > LIT + 2 && !v.hovered && !v.turning;
-      if (atRest && (frame.current + index) % 2) return;
+      v.at = frame.current;
       poses.current.forEach((g, i) => g && (g.visible = i === index));
       const pose = poses.current[index]!;
       pose.rotation.set(v.slot.pitch, v.slot.yaw, 0);
@@ -328,9 +344,9 @@ export default function EmblemStage({
   const composer = useRef<EffectComposer>(null);
   const [warm, setWarm] = useState(false);
   const [host, setHost] = useState<{ grid: HTMLElement; tile: number }>();
-  // Drawn larger than shown, so chamfers stay clean; a GPU that can't hold its frame rate steps down.
-  const [scale, setScale] = useState(() => Math.min(window.devicePixelRatio * 1.5, 2.5));
-  const sharpEnough = () => Math.max(1, Math.min(window.devicePixelRatio, 2) * 0.75);
+  // Up to twice as large as shown, so chamfers stay clean.
+  const [touch] = useState(isTouch);
+  const scale = useSharpness(Math.min(window.devicePixelRatio * 1.5, touch ? 1.75 : 2));
 
   useEffect(() => {
     const grid = gridRef.current;
@@ -348,11 +364,11 @@ export default function EmblemStage({
         flat
         frameloop={!warm ? "never" : visible && !reduced ? "always" : "demand"}
         dpr={scale}
+        resize={{ scroll: false }}
         shadows="percentage"
         camera={{ fov: FOV, near: 1, far: 20, position: [0, 0, REACH / Math.tan((FOV / 2) * (Math.PI / 180))] }}
         gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
       >
-        <WatchFrameRate onSlow={() => setScale((s) => Math.max(sharpEnough(), s - 0.35))} />
         {/* Key light, high left, raking across the chamfers. */}
         <directionalLight
           position={[-3, 4.4, 4.6]}

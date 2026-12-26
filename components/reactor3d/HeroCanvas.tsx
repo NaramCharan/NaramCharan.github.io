@@ -11,7 +11,8 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Pace from "../three/Pace";
 import Warm from "../three/Warm";
-import WatchFrameRate from "../three/WatchFrameRate";
+import { isTouch, movingPace, useSharpness } from "../three/effort";
+import { scrolling } from "../three/scrolling";
 import { prepareGeometry } from "./parts";
 import Reactor3D from "./Reactor3D";
 
@@ -59,22 +60,25 @@ const size2 = new THREE.Vector2();
 function Thrift({
   progress,
   pace,
+  crisp,
   composer,
   vignette,
   onDrawn,
 }: {
   progress: RefObject<number>;
   pace: RefObject<number>;
+  crisp: RefObject<number>;
   composer: RefObject<Composer | null>;
   vignette: Vignette;
   onDrawn: () => void;
 }) {
-  const last = useRef({ p: -1, still: 0, small: false, sharpness: 0, drawn: false });
+  const last = useRef({ p: -1, still: 0, small: false, width: 0, height: 0, sharpness: 0, drawn: false, frame: 0 });
+  const resize = useRef<Composer["setSize"]>(null);
   useFrame(({ gl, camera, size, viewport }) => {
     const s = last.current;
     const p = progress.current;
     // Before the build a frame is drawn only when the page scrolls (which sets `pace` to 1); after it the reactor drifts.
-    pace.current = p < BUILD ? Infinity : p !== s.p ? 1 : 2;
+    pace.current = p < BUILD ? Infinity : p !== s.p ? movingPace() : 2;
     s.still = p === s.p ? s.still + 1 : 0;
     s.p = p;
     if (!s.drawn) onDrawn();
@@ -82,18 +86,28 @@ function Thrift({
 
     const target = composer.current;
     if (!target) return;
-    // New buffers can cost a frame, so it shrinks once the scroll has rested, never on the way past.
-    s.small = p > SETTLED && (s.small || s.still > 10);
+    if (!resize.current) {
+      // From here on only this decides on sizes. The composer's own component sets it
+      // back to the full stage each time the canvas renders, as when it leaves the screen.
+      resize.current = target.setSize.bind(target);
+      target.setSize = () => {};
+    }
+    // New buffers hold the page up for some frames, so it shrinks once the scroll has rested, never on the way past.
+    s.small = p > SETTLED && (s.small || (s.still > 20 && !scrolling()));
     const [x, y, width, height] = s.small ? parkedBox(size.width, size.height) : [0, 0, size.width, size.height];
-    // Over the whole stage 1.75 can't be told from 2 and saves a quarter of the pixels.
-    const sharpness = Math.min(viewport.dpr, s.small ? 2 : 1.75);
+    const sharpness = s.small ? Math.min(window.devicePixelRatio, crisp.current) : viewport.dpr;
+    // The shadows turn with the parts so slowly that every other frame will do.
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = s.frame++ % 2 === 0;
     gl.getSize(size2);
-    if (size2.x === width && size2.y === height && s.sharpness === sharpness && gl.getPixelRatio() === sharpness) return;
-    s.sharpness = sharpness;
-    gl.setPixelRatio(sharpness);
+    const canvasFits = size2.x === width && size2.y === height && gl.getPixelRatio() === sharpness;
+    if (canvasFits && s.width === width && s.height === height && s.sharpness === sharpness) return;
+    Object.assign(s, { width, height, sharpness });
+    // Size and sharpness in one go: one after the other makes the whole stage this sharp in between.
+    if (!canvasFits) gl.setDrawingBufferSize(width, height, sharpness);
+    Object.assign(gl.domElement.style, { width: `${width}px`, height: `${height}px`, translate: `${x}px ${y}px` });
     target.inputBuffer.resolveDepthBuffer = false; // nothing reads it
-    target.setSize(width, height); // the canvas, and every buffer behind it
-    gl.domElement.style.translate = `${x}px ${y}px`;
+    resize.current(width, height);
     (camera as THREE.PerspectiveCamera).setViewOffset(size.width, size.height, x, y, width, height);
     vignette.uniforms.get("box")!.value.set(x / size.width, 1 - (y + height) / size.height, width / size.width, height / size.height);
   });
@@ -104,16 +118,19 @@ function Thrift({
 const Stage = memo(function Stage({
   progress,
   pace,
+  crisp,
   onWarm,
   onDrawn,
 }: {
   progress: RefObject<number>;
   pace: RefObject<number>;
+  crisp: RefObject<number>;
   onWarm: () => void;
   onDrawn: () => void;
 }) {
   const composer = useRef<Composer>(null);
   const [vignette] = useState(() => new Vignette());
+  const [touch] = useState(isTouch);
   return (
     <>
       <color attach="background" args={["#05080f"]} />
@@ -125,7 +142,7 @@ const Stage = memo(function Stage({
         intensity={2.4}
         color="#fff3e4"
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={touch ? [1024, 1024] : [2048, 2048]}
         shadow-radius={2.5}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
@@ -139,11 +156,11 @@ const Stage = memo(function Stage({
       <group position={[0, 0.35, 0]}>
         <Reactor3D progress={progress} />
       </group>
-      <Thrift progress={progress} pace={pace} composer={composer} vignette={vignette} onDrawn={onDrawn} />
+      <Thrift progress={progress} pace={pace} crisp={crisp} composer={composer} vignette={vignette} onDrawn={onDrawn} />
 
       <EffectComposer ref={composer} multisampling={4}>
         {/* Only real light sources are brighter than 1, so only they bloom. */}
-        <Bloom intensity={0.6} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.62} />
+        <Bloom intensity={0.6} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur levels={touch ? 6 : 8} radius={0.62} />
         <primitive object={vignette} />
         {/* Rolls bright light off to white instead of clipping it to flat cyan. */}
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
@@ -189,8 +206,12 @@ export default function HeroCanvas({
   const [onWarm] = useState(() => () => setWarm(true));
   const ready = useRef(onReady);
   const [onDrawn] = useState(() => () => ready.current());
-  // Full sharpness up to 2x; a GPU that can't hold its frame rate steps down.
-  const [sharpness, setSharpness] = useState(2);
+  const [touch] = useState(isTouch);
+  // Nobody can count the threads on a part in flight: it builds with half the pixels, and is crisp once it stands.
+  const sharpness = useSharpness(1.4);
+  const parked = useSharpness(touch ? 1.5 : 2);
+  const crisp = useRef(parked);
+  useEffect(() => void (crisp.current = parked), [parked]);
 
   useEffect(() => {
     let gone = false;
@@ -203,7 +224,7 @@ export default function HeroCanvas({
     if (!track) return;
     const follow = (self: ScrollTrigger) => {
       progress.current = self.progress;
-      pace.current = 1;
+      pace.current = movingPace();
     };
     const st = ScrollTrigger.create({ trigger: track, start: "top top", end: "bottom bottom", scrub: true, onUpdate: follow });
     follow(st);
@@ -219,15 +240,14 @@ export default function HeroCanvas({
       camera={{ position: [0, 0, FAR], fov: FOV }}
       frameloop={running ? "demand" : "never"}
       dpr={[1, sharpness]}
+      resize={{ scroll: false }}
       shadows="percentage"
       // The scene renders into the EffectComposer's own target, so anti-aliasing
       // is set there (multisampling), not on the context.
       gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
     >
       <Pace pace={pace} running={running} />
-      <Stage progress={progress} pace={pace} onWarm={onWarm} onDrawn={onDrawn} />
-      {/* After the stage, so it sees the pace this frame was drawn at. */}
-      <WatchFrameRate pace={pace} onSlow={() => setSharpness((s) => Math.max(1, s - 0.25))} />
+      <Stage progress={progress} pace={pace} crisp={crisp} onWarm={onWarm} onDrawn={onDrawn} />
     </Canvas>
   );
 }
