@@ -35,6 +35,63 @@ function passMaterials(composer: EffectComposer) {
 }
 
 /**
+ * Reads what three.js needs to know of each shader. Left to the first draw, in
+ * the middle of a frame, it waits for everything the GPU was given so far.
+ */
+const introduce = (gl: THREE.WebGLRenderer) => gl.info.programs?.forEach((p) => (p as unknown as { getUniforms: () => void }).getUniforms());
+
+/** Resolves once the GPU has done all it was given, without holding up the page. */
+function idle(gl: THREE.WebGLRenderer) {
+  const context = gl.getContext() as WebGL2RenderingContext;
+  const sync = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  context.flush();
+  return new Promise<void>((resolve) => {
+    const poll = () => {
+      if (sync && context.getSyncParameter(sync, context.SYNC_STATUS) === context.UNSIGNALED) setTimeout(poll, 4);
+      else resolve();
+    };
+    setTimeout(poll);
+  });
+}
+
+/**
+ * The GPU finishes a compiled shader only when it first draws with it, up to
+ * 100ms each on a first visit. All in one frame that froze the page for over a
+ * second, so the parts are drawn one kind at a time, unseen, waiting for the
+ * GPU in between. Parts that start hidden or off screen are drawn too.
+ */
+async function firstDraws(gl: THREE.WebGLRenderer, scene: THREE.Scene, render: () => void, live: () => boolean) {
+  const kinds = new Map<string, THREE.Object3D[]>();
+  const undo: (() => void)[] = [];
+  scene.traverse((o) => {
+    if (!o.visible) {
+      o.visible = true;
+      undo.push(() => (o.visible = false));
+    }
+    if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
+    const { layers, frustumCulled } = o;
+    const { mask } = layers;
+    undo.push(() => {
+      layers.mask = mask;
+      o.frustumCulled = frustumCulled;
+    });
+    o.frustumCulled = false;
+    layers.mask = 0; // hides this part alone; `visible` would take its children along
+    const kind = `${[o.material].flat().map((m) => m.uuid)}${Object.keys(o.geometry.attributes)}${o.castShadow}`;
+    kinds.set(kind, [...(kinds.get(kind) ?? []), o]);
+  });
+  // First the empty stage, for the passes themselves.
+  for (const kind of [[], ...kinds.values()]) {
+    kind.forEach((o) => o.layers.enableAll());
+    render();
+    kind.forEach((o) => o.layers.disableAll());
+    await idle(gl);
+    if (!live()) break;
+  }
+  undo.forEach((u) => u());
+}
+
+/**
  * Compiles every shader of a canvas in the background before its first frame.
  * three.js otherwise compiles each one the moment it is first drawn and stops
  * the whole page to wait for it: on a first visit that froze the page for up
@@ -46,9 +103,11 @@ function passMaterials(composer: EffectComposer) {
 export default function Warm({
   composer,
   onWarm,
+  draw,
   children,
 }: {
   composer?: RefObject<EffectComposer | null>;
+  draw?: boolean;
   onWarm: () => void;
   children?: ReactNode;
 }) {
@@ -95,7 +154,11 @@ export default function Warm({
       filter.compileCubemapShader();
       gl.setRenderTarget(null);
       junk.push(filter);
-      ready().then(() => live && setStudio(true));
+      ready().then(() => {
+        if (!live) return;
+        introduce(gl);
+        setStudio(true);
+      });
     } else {
       const image = (scene.environment?.image ?? []) as { width?: number }[];
       const filter: Prefilter = new THREE.PMREMGenerator(gl);
@@ -109,7 +172,7 @@ export default function Warm({
       junk.push(filter);
       ready()
         .then(() => {
-          compile(scene, target, true);
+          compile(scene, composer ? target : null, true);
           const shapes = new Set<string>();
           scene.traverse((o) => {
             if (!(o instanceof THREE.Mesh) || !o.castShadow || Array.isArray(o.material)) return;
@@ -129,13 +192,18 @@ export default function Warm({
             passMaterials(composer.current).forEach((screen, material) => compile(new THREE.Mesh(bare, material), screen ? null : target));
           return ready();
         })
+        .then(() => {
+          if (!live) return;
+          introduce(gl);
+          return draw ? firstDraws(gl, scene, () => (composer?.current ? composer.current.render(0) : gl.render(scene, camera)), () => live) : undefined;
+        })
         .then(() => live && done.current());
     }
     return () => {
       live = false;
       junk.forEach((j) => j.dispose());
     };
-  }, [gl, scene, camera, composer, studio]);
+  }, [gl, scene, camera, composer, draw, studio]);
 
   return studio ? children : null;
 }

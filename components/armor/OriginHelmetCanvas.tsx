@@ -6,6 +6,7 @@ import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Warm from "../three/Warm";
 import HelmetGLB from "./HelmetGLB";
 import { ArmorProvider, useArmor } from "./context";
 import { smooth } from "./timeline";
@@ -47,25 +48,25 @@ function Rig({ raw, onStatus }: { raw: MutableRefObject<number>; onStatus?: (s: 
 }
 
 export default function OriginHelmetCanvas({
+  visible,
   reduced,
   onStatus,
 }: {
+  visible: boolean;
   reduced: boolean;
+  /** For the stand-in in OriginHelmet, when this file can't be fetched. */
+  onFail: () => void;
   onStatus?: (s: string) => void;
 }) {
   const progress = useRef(reduced ? 1 : 0);
   const raw = useRef(reduced ? 1 : 0);
   const host = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [warm, setWarm] = useState(false);
   const [spread] = useState(() => (typeof window !== "undefined" && window.innerWidth < 640 ? 0.4 : 0.5));
 
   useEffect(() => {
     const el = host.current;
-    if (!el) return;
-    // Render only while on screen.
-    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: "120px" });
-    io.observe(el);
-    if (reduced) return () => io.disconnect();
+    if (!el || reduced) return;
     gsap.registerPlugin(ScrollTrigger);
     const st = ScrollTrigger.create({
       trigger: el,
@@ -79,17 +80,14 @@ export default function OriginHelmetCanvas({
       },
     });
     raw.current = st.progress;
-    return () => {
-      io.disconnect();
-      st.kill();
-    };
+    return () => st.kill();
   }, [reduced]);
 
   return (
     <div ref={host} className="absolute inset-0">
       <Canvas
         className="!absolute inset-0"
-        frameloop={visible ? "always" : "never"}
+        frameloop={warm && visible ? "always" : "never"}
         dpr={[1, 1.5]}
         camera={{ fov: FOV, near: 0.1, far: 30, position: [0, 0, 8] }}
         gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }}
@@ -106,14 +104,16 @@ export default function OriginHelmetCanvas({
           <directionalLight position={[3.2, -0.4, 3]} intensity={0.55} color="#cfe3ff" />
           <directionalLight position={[-3.5, 2.2, -3.2]} intensity={3.4} color="#8fd6ff" />
           <directionalLight position={[3.4, 1.4, -3.0]} intensity={2.6} color="#ffad7a" />
-          <Environment resolution={128} frames={1}>
-            <Lightformer form="rect" intensity={2.2} color="#ffffff" position={[-1.5, 3.5, 3]} scale={[5, 1.6, 1]} rotation-x={Math.PI / 2.6} />
-            <Lightformer form="rect" intensity={1.1} color="#ffd9b0" position={[-4, 0.5, 1]} scale={[2, 5, 1]} rotation-y={Math.PI / 2} />
-            <Lightformer form="rect" intensity={0.9} color="#e6eeff" position={[4, 0.5, -1]} scale={[2, 5, 1]} rotation-y={-Math.PI / 2} />
-            <Lightformer form="ring" intensity={0.5} color="#ffffff" position={[0, 0, 5]} scale={2} />
-          </Environment>
           <Suspense fallback={null}>
             <HelmetGLB />
+            <Warm draw onWarm={() => setWarm(true)}>
+              <Environment resolution={128} frames={1}>
+                <Lightformer form="rect" intensity={2.2} color="#ffffff" position={[-1.5, 3.5, 3]} scale={[5, 1.6, 1]} rotation-x={Math.PI / 2.6} />
+                <Lightformer form="rect" intensity={1.1} color="#ffd9b0" position={[-4, 0.5, 1]} scale={[2, 5, 1]} rotation-y={Math.PI / 2} />
+                <Lightformer form="rect" intensity={0.9} color="#e6eeff" position={[4, 0.5, -1]} scale={[2, 5, 1]} rotation-y={-Math.PI / 2} />
+                <Lightformer form="ring" intensity={0.5} color="#ffffff" position={[0, 0, 5]} scale={2} />
+              </Environment>
+            </Warm>
           </Suspense>
         </ArmorProvider>
       </Canvas>

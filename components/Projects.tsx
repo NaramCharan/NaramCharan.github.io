@@ -199,7 +199,7 @@ export default function Projects() {
         </div>
       </div>
       <div className="relative z-10 mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">
-        <SectionHeading index="01" title="Selected Projects" subtitle="Medical imaging, forecasting, and the pipelines behind them. Beside each one stands its real data, block by block." />
+        <SectionHeading index="01" title="Selected Projects" subtitle={`Medical imaging, forecasting, and the pipelines behind them.${flat ? "" : " Each one stands with its real data, built block by block."}`} />
         {ordered.map((p, i) => <ProjectRow key={p.id} p={p} first={!i} onBrief={setActive} />)}
       </div>
       <div ref={tip} aria-hidden className="holo-tip" />

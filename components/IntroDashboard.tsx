@@ -14,33 +14,105 @@ import ArcReactorStatic from "./ArcReactorStatic";
 import DotGrid from "./DotGrid";
 import HeroDial from "./HeroDial";
 import HeroHud from "./HeroHud";
+import { useStage } from "./three/useStage";
 
-/** The shimmer shown while three.js is still on the wire (and before we ask
- *  for it at all). Doubles as the pre-idle placeholder so the swap is seamless. */
-function ReactorShimmer() {
+// Split the three.js bundle out of the initial load.
+const HeroCanvas = dynamic(() => import("./reactor3d/HeroCanvas").catch(() => ({ default: CanvasMissing })), { ssr: false });
+
+/** The 3D code didn't arrive: the drawn reactor stays, as if there were no GPU. */
+function CanvasMissing({ onFail }: { onFail: () => void }) {
+  useEffect(onFail, [onFail]);
+  return null;
+}
+
+/** What the 3D stage looks like where nothing stands on it: #05080f with dark corners, after tone mapping. */
+const BACKDROP =
+  "radial-gradient(farthest-corner, #00030b 35%, #00030a 50%, #000309 58.5%, #000208 65%, #000207 71%, #000206 77%, #000105 82.5%, #000104 88%, #000103 94%, #000102 100%)";
+
+/** 0 to 1 while the scroll goes from `from` to 0.16 further, for use in calc(). */
+const during = (from: number) => `clamp(0, (var(--p, 0) - ${from}) / 0.16, 1)`;
+
+/**
+ * The drawn reactor, for as long as there is no 3D one: faint behind the name
+ * at rest, then standing where the 3D one stands at every point of the scroll.
+ */
+function DrawnReactor({ loading }: { loading: boolean }) {
   return (
     <div
-      aria-hidden
-      className="absolute inset-0 flex flex-col items-center justify-center gap-4"
+      className="absolute inset-0 [--drop:29.6dvh] [--rise:14.1%] sm:[--drop:18.3dvh] sm:[--rise:11.3%]"
+      style={{ "--up": during(0.3), "--parked": during(0.8) } as React.CSSProperties}
     >
-      <div className="h-44 w-44 opacity-40 sm:h-56 sm:w-56">
+      <div
+        className="absolute left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 [&_svg]:max-h-none"
+        style={{
+          top: "calc(50% - var(--up) * (5% + var(--parked) * var(--rise)))",
+          width: "calc(14rem + var(--up) * (70.5dvh - 14rem - var(--parked) * var(--drop)))",
+          opacity: "calc(0.4 + var(--up) * 0.6)",
+        }}
+      >
         <ArcReactorStatic />
       </div>
-      <span className="mono text-[10px] tracking-[0.35em] text-cyan/60">
-        INITIALIZING RENDERER…
-      </span>
+      {loading && (
+        <span
+          className="mono absolute inset-x-0 top-[calc(50%+8rem)] text-center text-[10px] tracking-[0.35em] text-cyan/60"
+          style={{ opacity: "calc(1 - var(--up))" }}
+        >
+          INITIALIZING RENDERER…
+        </span>
+      )}
     </div>
   );
 }
 
-// Split the three.js bundle out of the initial load — the canvas streams in
-// behind a lightweight reactor shimmer instead of blocking first paint.
-const HeroCanvas = dynamic(() => import("./reactor3d/HeroCanvas"), {
-  ssr: false,
-  loading: () => (
-    <ReactorShimmer />
-  ),
-});
+/**
+ * The reactor behind the hero: drawn at first, then the 3D one fades in over
+ * it, once it has compiled its shaders in the background and drawn a frame.
+ *
+ * three.js is ~1.1MB and was being fetched and parsed while React was still
+ * hydrating: 450ms before the page would answer a tap. The reactor is faint
+ * until you scroll, so wait for the main thread to go idle, or for the first
+ * scroll, whichever comes first.
+ */
+function ReactorStage() {
+  const box = useRef<HTMLDivElement>(null);
+  const { mounted, visible, unsupported } = useStage(box);
+  const [idle, setIdle] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [covered, setCovered] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [onFail] = useState(() => () => setFailed(true));
+  useEffect(() => {
+    const start = () => {
+      cleanup();
+      setIdle(true);
+    };
+    // Safari only shipped requestIdleCallback recently, so fall back to a timer.
+    const canIdle = typeof window.requestIdleCallback === "function";
+    const id = canIdle ? window.requestIdleCallback(start, { timeout: 1500 }) : window.setTimeout(start, 700);
+    function cleanup() {
+      window.removeEventListener("scroll", start);
+      if (canIdle) window.cancelIdleCallback(id);
+      else clearTimeout(id);
+    }
+    window.addEventListener("scroll", start, { passive: true });
+    return cleanup;
+  }, []);
+  return (
+    // Faint at rest (scattered parts can't glint over the identity text), full
+    // strength as soon as the scroll assembly begins.
+    <div ref={box} aria-hidden className="absolute inset-0" style={{ opacity: "calc(0.25 + var(--p, 0) * 6)", backgroundImage: BACKDROP }}>
+      {!covered && <DrawnReactor loading={!unsupported && !failed} />}
+      {idle && mounted && (
+        <div
+          className={`absolute inset-0 transition-opacity duration-700 ${ready ? "" : "opacity-0"}`}
+          onTransitionEnd={() => setCovered(true)}
+        >
+          <HeroCanvas visible={visible} onReady={() => setReady(true)} onFail={onFail} />
+        </div>
+      )}
+    </div>
+  );
+}
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -217,35 +289,6 @@ export default function IntroDashboard() {
   useHashLanding();
   const reduced = usePrefersReducedMotion();
 
-  /* three.js is ~1.1MB and was being fetched and parsed while React was still
-     hydrating — 450ms of blocking time before the page would answer a tap.
-     The reactor sits at 0.25 opacity until you scroll, so nobody can tell it
-     arrived a beat late: wait for the main thread to go idle, or for the first
-     scroll (whichever lands first), then pull it in. The shimmer holds the
-     frame meanwhile, so the swap is invisible either way. */
-  const [canvasReady, setCanvasReady] = useState(false);
-  useEffect(() => {
-    if (reduced) return;
-    let settled = false;
-    const start = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      setCanvasReady(true);
-    };
-    // Safari only shipped requestIdleCallback recently, so fall back to a timer.
-    const idle = typeof window.requestIdleCallback === "function";
-    const id = idle
-      ? window.requestIdleCallback(start, { timeout: 1500 })
-      : window.setTimeout(start, 700);
-    function cleanup() {
-      window.removeEventListener("scroll", start);
-      if (idle) window.cancelIdleCallback(id);
-      else clearTimeout(id);
-    }
-    window.addEventListener("scroll", start, { passive: true });
-    return cleanup;
-  }, [reduced]);
   const trackRef = useRef<HTMLElement>(null);
   useMotion(trackRef, choreograph);
 
@@ -256,7 +299,17 @@ export default function IntroDashboard() {
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
         defaults: { ease: "power2.out" },
-        scrollTrigger: { trigger: track, start: "top top", end: "bottom bottom", scrub: true },
+        scrollTrigger: {
+          trigger: track,
+          start: "top top",
+          end: "bottom bottom",
+          scrub: true,
+          // --p and data-seg let CSS and HeroHud follow the scroll without React re-renders.
+          onUpdate: ({ progress: p }) => {
+            track.style.setProperty("--p", p.toFixed(4));
+            track.dataset.seg = p < 0.28 ? "a" : p < 0.74 ? "b" : "c";
+          },
+        },
       });
       // positions below are in scroll-fraction terms; pad total to ~1 at the end.
       tl.to(".ia-hint", { autoAlpha: 0, duration: 0.05 }, 0.03)
@@ -312,16 +365,7 @@ export default function IntroDashboard() {
             <ArcReactorStatic />
           </div>
         ) : (
-          // Faint at rest (scattered parts can't glint over the identity text),
-          // full strength as soon as the scroll assembly begins. --p is written
-          // on the track by the canvas ScrollTrigger, so CSS handles the fade.
-          <div
-            aria-hidden
-            className="absolute inset-0"
-            style={{ opacity: "calc(0.25 + var(--p, 0) * 6)" }}
-          >
-            {canvasReady ? <HeroCanvas trackId="top" /> : <ReactorShimmer />}
-          </div>
+          <ReactorStage />
         )}
 
         {/* Waves leave from the dial's rim, so the name stays on calm ground. */}
@@ -496,7 +540,7 @@ export default function IntroDashboard() {
 
         {/* Phase rail — takes over the scroll hint's slot once scrolling starts.
             Which phase is lit + the bar's fill are driven entirely by the
-            data-seg/--p the canvas stamps on the track (see .seg-rail CSS). */}
+            data-seg/--p the scroll stamps on the track (see .seg-rail CSS). */}
         {!reduced && (
           <div
             aria-hidden
