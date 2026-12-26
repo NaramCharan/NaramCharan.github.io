@@ -197,8 +197,8 @@ Slide-ins from the right must stay within the 20px gutter or phones get sideways
 
 ## 3D stages (2026-12-25, user request: "make visuals look better with 3d integration … swarm it")
 Every reading section now has one 3D piece of its own; the hero and /armor were left alone.
-- **Projects: the holotable** (`components/holo/`). One full-screen canvas is sticky behind the
-  list. A single instanced swarm of 10,368 chamfered blocks rebuilds itself into each project's
+- **Projects: the holotable** (`components/holo/`). One canvas is sticky behind the list (right half
+  only from `lg`). A single instanced swarm of 10,368 chamfered blocks rebuilds itself into each project's
   REAL data: RSNA = a chest X-ray in relief, Walmart = 45 stores x 143 weeks (gold = the 23
   forecast weeks), churn = 5,366 customers by tenure (gold = left), Transformer = its 4x4 causal
   masks (structure only, and the caption says so), scraper = 980 books (height = price, gold =
@@ -230,6 +230,19 @@ Every reading section now has one 3D piece of its own; the hero and /armor were 
   a real GPU) and `three/WatchFrameRate.tsx` (lower the sharpness only when the GPU really can't
   keep up). Playwright runs without a GPU, so the browser tests cover the fallbacks: check the 3D
   itself in a browser that has one.
+- **Speed rules (2026-12-26, the user said the site lagged; both causes were measured).**
+  - three.js compiles a shader the first time it draws it and the page freezes meanwhile (0.9 to
+    2.3 s a section). So every canvas ends with `<Warm composer={ref} onWarm={...}>` from
+    `three/Warm.tsx`, with its `<Environment>` inside, and stays on `frameloop="never"` with the flat
+    version showing until `onWarm`. macOS keeps compiled shaders, so a second load looks fine:
+    test with shaders the machine has never seen (add a unique comment to every shader source).
+  - The user's MacBook Air has no fan, so a frame should cost about a third of its 16.7 ms, not two.
+    What worked on Projects (10 to 15 ms down to 3 to 4): a canvas only as big as its scene,
+    dpr 1.75 (looks the same as 2; 1.5 is softer), shadows redrawn only when something moves, and
+    `three/Pace.tsx`, which draws every second frame while a scene only drifts. Pass the same
+    `pace` to `WatchFrameRate`, or the skipped frames read as a slow GPU.
+  - 3D code loads through `dynamic(() => import(...).catch(...))`, so a failed download leaves the
+    flat version instead of an empty space.
 - A canvas with NEUTRAL tone mapping renders `#05080f` darker than the page. Use
   `args={[0.0156, 0.0165, 0.0189]}` for the background or its edges show.
 - `lib/useHashLanding.ts` keeps links like /#projects on their section while the hero grows after
