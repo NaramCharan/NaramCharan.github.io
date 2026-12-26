@@ -6,11 +6,11 @@ import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import ArcReactorStatic from "../ArcReactorStatic";
 import { useStage } from "../three/useStage";
 
-const HoloCanvas = dynamic(() => import("./HoloCanvas"), { ssr: false });
+// If its code doesn't arrive, the drawn reactor stays.
+const HoloCanvas = dynamic(() => import("./HoloCanvas").catch(() => ({ default: () => null })), { ssr: false });
 
-/** How far the canvas reaches past the stage: up behind the terminal, down under the credits. */
-const LIFT = 70;
-const REACH = 240;
+/** How far the canvas reaches up behind the terminal, px. The rest of its box ends where the last light does. */
+const LIFT = 32;
 
 /**
  * The projector under the contact terminal: the hero's reactor on its back,
@@ -70,8 +70,8 @@ export default function HoloStage({ presses }: { presses: RefObject<number> }) {
       )}
       {mounted && (
         <div
-          className="absolute left-1/2 -z-10 w-screen -translate-x-1/2 mix-blend-screen"
-          style={{ top: -LIFT, bottom: -REACH }}
+          className={`absolute bottom-[calc(var(--h)*-0.36)] left-1/2 -z-10 w-screen max-w-[1800px] -translate-x-1/2 mix-blend-screen ${ready ? "" : "invisible"}`}
+          style={{ top: -LIFT }}
         >
           <HoloCanvas
             stage={stage}

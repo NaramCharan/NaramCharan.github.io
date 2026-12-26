@@ -111,10 +111,17 @@ export default function Warm({
   onWarm: () => void;
   children?: ReactNode;
 }) {
-  const { gl, scene, camera } = useThree();
+  const { gl, scene, camera, size, viewport } = useThree();
   const [studio, setStudio] = useState(false);
   const done = useRef(onWarm);
   useEffect(() => void (done.current = onWarm));
+
+  // The composer follows the canvas's size but not its sharpness, so a lower dpr would save nothing.
+  useEffect(() => {
+    if (!composer?.current) return;
+    composer.current.inputBuffer.resolveDepthBuffer = false; // nothing reads it
+    composer.current.setSize(size.width, size.height);
+  }, [composer, size, viewport.dpr]);
 
   useEffect(() => {
     let live = true;

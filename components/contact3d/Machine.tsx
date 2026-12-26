@@ -1,15 +1,20 @@
 /* eslint-disable react-hooks/immutability -- R3F useFrame updates owned Three.js material instances outside React rendering. */
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import Reactor3D from "../reactor3d/Reactor3D";
 import { buildCradle } from "./cradle";
 import { backlight, neon, prism } from "./glow";
 import { glowAt, type Show } from "./show";
+import { weld } from "./weld";
 
 type Power = { value: number };
+
+function* weldAll(groups: THREE.Object3D[]) {
+  for (const group of groups) yield* weld(group);
+}
 
 /** Every light in the reactor, with its distance from the core. */
 function lightsIn(reactor: THREE.Object3D) {
@@ -30,11 +35,13 @@ function lightsIn(reactor: THREE.Object3D) {
  * undoes the pose that frame has and takes over the brightness, so ignition
  * and pulses can run outward from the core here too.
  */
-export default function Machine({ show }: { show: Show }) {
+export default function Machine({ show, cradle }: { show: Show; cradle: RefObject<THREE.Group | null> }) {
   const built = useRef(1);
   const bed = useRef<THREE.Group>(null);
   const lights = useRef<{ power: Power; reach: number }[]>([]);
   const lamp = useRef<THREE.PointLight>(null);
+  const welded = useRef<THREE.Mesh[]>([]);
+  const welding = useRef<Generator<THREE.Mesh>>(undefined);
 
   const geo = useMemo(() => buildCradle(), []);
   const mat = useMemo(() => {
@@ -54,6 +61,14 @@ export default function Machine({ show }: { show: Show }) {
     () => () => [...Object.values(geo), ...Object.values(mat)].forEach((x) => x.dispose()),
     [geo, mat],
   );
+  useEffect(
+    () => () => {
+      welded.current.forEach((mesh) => mesh.removeFromParent().geometry.dispose());
+      lights.current = welded.current = [];
+      show.built = false;
+    },
+    [show],
+  );
 
   useLayoutEffect(() => {
     bed.current?.traverse((o) => {
@@ -68,7 +83,15 @@ export default function Machine({ show }: { show: Show }) {
     const root = bed.current?.children[0];
     if (!bed.current || !root) return;
     if (!lights.current.length) {
-      lights.current = lightsIn(bed.current); // now that the parts are in place
+      // now that the parts are in place
+      lights.current = lightsIn(bed.current);
+      welding.current = weldAll([...root.children]);
+    }
+    // A few parts a frame, before anything is shown (see firstDraws).
+    for (const start = performance.now(); !show.built && performance.now() - start < 6; ) {
+      const next = welding.current!.next();
+      if (next.done) show.built = true;
+      else welded.current.push(next.value);
     }
     root.position.set(0, 0, 0);
     root.scale.setScalar(1);
@@ -91,13 +114,15 @@ export default function Machine({ show }: { show: Show }) {
       <group ref={bed} rotation-x={-Math.PI / 2}>
         <Reactor3D progress={built} />
       </group>
-      <mesh geometry={geo.body} material={mat.body} castShadow receiveShadow />
-      <mesh geometry={geo.fins} material={mat.fins} />
-      <mesh geometry={geo.clamps} material={mat.clamps} castShadow receiveShadow />
-      <mesh geometry={geo.bolts} material={mat.brass} />
-      <mesh geometry={geo.backlight} material={mat.backlight} />
-      <mesh geometry={geo.emitter} material={mat.emitter} />
-      <mesh geometry={geo.underglow} material={mat.underglow} />
+      <group ref={cradle}>
+        <mesh geometry={geo.body} material={mat.body} castShadow receiveShadow />
+        <mesh geometry={geo.fins} material={mat.fins} />
+        <mesh geometry={geo.clamps} material={mat.clamps} castShadow receiveShadow />
+        <mesh geometry={geo.bolts} material={mat.brass} />
+        <mesh geometry={geo.backlight} material={mat.backlight} />
+        <mesh geometry={geo.emitter} material={mat.emitter} />
+        <mesh geometry={geo.underglow} material={mat.underglow} />
+      </group>
     </>
   );
 }

@@ -1,20 +1,23 @@
 /* eslint-disable react-hooks/immutability -- R3F useFrame updates owned Three.js objects outside React rendering. */
 "use client";
 
-import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { FLOOR } from "./cradle";
 import { NOISE } from "./noise";
 import { glowAt, type Show } from "./show";
+
+/** What the floor's mirror sees. From down there the cradle hides the reactor, so that is all it draws. */
+const MIRRORED = 1;
 
 /**
  * Polished black floor. It mirrors the machine at low resolution and blurs
  * the image with distance from the metal, then fades to pure black, which the
  * page shows as its own background.
  */
-export default function Floor({ show, air }: { show: Show; air: RefObject<THREE.Group | null> }) {
-  const floor = useRef<THREE.Mesh>(null);
+export default function Floor({ show, cradle }: { show: Show; cradle: RefObject<THREE.Group | null> }) {
+  const frame = useRef(0);
   const { target, mirror, material } = useMemo(() => {
     const target = new THREE.WebGLRenderTarget(1024, 512, {
       type: THREE.HalfFloatType,
@@ -77,7 +80,9 @@ export default function Floor({ show, air }: { show: Show; air: RefObject<THREE.
           gl_FragColor = vec4(col + (hash(gl_FragCoord.xy) - 0.5) * 0.0016 * fade, 1.0);
         }`,
     });
-    return { target, material, mirror: new THREE.PerspectiveCamera() };
+    const mirror = new THREE.PerspectiveCamera();
+    mirror.layers.set(MIRRORED);
+    return { target, material, mirror };
   }, []);
   useEffect(
     () => () => {
@@ -87,8 +92,14 @@ export default function Floor({ show, air }: { show: Show; air: RefObject<THREE.
     [target, material],
   );
 
-  useFrame(({ gl, scene, camera, size }) => {
-    if (!floor.current || !air.current) return;
+  const scene = useThree((s) => s.scene);
+  useLayoutEffect(() => {
+    cradle.current?.traverse((o) => o.layers.enable(MIRRORED));
+    // Every light, the reactor's too: a shader is compiled for a number of lights.
+    scene.traverse((o) => void (o instanceof THREE.Light && o.layers.enable(MIRRORED)));
+  }, [cradle, scene]);
+
+  useFrame(({ gl, camera, size }) => {
     const u = material.uniforms;
     u.uTime.value = show.t;
     u.uGlow.value = glowAt(show, 2.8);
@@ -100,7 +111,12 @@ export default function Floor({ show, air }: { show: Show; air: RefObject<THREE.
 
     const width = Math.min(1024, Math.round(size.width * 0.75));
     const height = Math.round((width * size.height) / size.width);
-    if (target.width !== width || target.height !== height) target.setSize(width, height);
+    const resized = target.width !== width || target.height !== height;
+    if (resized) target.setSize(width, height);
+
+    // Mirror and shadows change so slowly that they can take turns.
+    gl.shadowMap.autoUpdate = false;
+    if (frame.current++ % 2 && !resized) return void (gl.shadowMap.needsUpdate = true);
 
     // The camera, reflected in the floor.
     const flip = (v: THREE.Vector3) => v.setY(2 * FLOOR - v.y);
@@ -118,19 +134,14 @@ export default function Floor({ show, air }: { show: Show; air: RefObject<THREE.
       .multiply(mirror.projectionMatrix)
       .multiply(mirror.matrixWorldInverse);
 
-    floor.current.visible = air.current.visible = false;
-    const shadows = gl.shadowMap.autoUpdate;
-    gl.shadowMap.autoUpdate = false; // last frame's will do
     gl.setRenderTarget(target);
     gl.clear();
     gl.render(scene, mirror);
     gl.setRenderTarget(null);
-    gl.shadowMap.autoUpdate = shadows;
-    floor.current.visible = air.current.visible = true;
   });
 
   return (
-    <mesh ref={floor} material={material} position-y={FLOOR} rotation-x={-Math.PI / 2}>
+    <mesh material={material} position-y={FLOOR} rotation-x={-Math.PI / 2}>
       <planeGeometry args={[14, 12]} />
     </mesh>
   );

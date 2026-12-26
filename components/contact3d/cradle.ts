@@ -31,7 +31,7 @@ function around(part: THREE.BufferGeometry, count: number, turn = 0) {
 export const FLOOR = -0.4;
 export const EMITTER = { r: 2.53, y: -0.06 };
 
-export function buildCradle() {
+function build() {
   const { r, y } = EMITTER;
   return {
     // inner lip, trough for the emitter, skirt with a deep groove round it, foot
@@ -65,3 +65,7 @@ export function buildCradle() {
     ),
   };
 }
+
+let made: ReturnType<typeof build> | undefined;
+/** Kept once made, so HoloCanvas can have it ready before React needs it. */
+export const buildCradle = () => (made ??= build());

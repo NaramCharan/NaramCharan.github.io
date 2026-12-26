@@ -3,6 +3,8 @@
  * the Director in HoloCanvas and read by every part of the scene.
  */
 export type Show = {
+  /** The machine's parts are in place and joined. */
+  built: boolean;
   /** Seconds on the scene's own clock; stands still while off screen. */
   t: number;
   /** Seconds since the core struck, or -1 before that. */

@@ -18,6 +18,9 @@ const links = [
   { label: "LinkedIn", value: "in/naramcharan", href: contact.linkedin, cmd: "connect --pro" },
 ];
 
+/** The dot field: in below the last section, gone before the reactor. */
+const FIELD = [0.22, 0.4, 0.57] as const;
+
 /**
  * The reactor under the terminal throws it up as a hologram: once its beam
  * arrives, the light runs along the lower edge and draws the panel upward.
@@ -91,10 +94,10 @@ export default function Contact() {
     <section
       id="contact"
       ref={ref}
-      className="relative isolate scroll-mt-4 overflow-hidden bg-bg sm:scroll-mt-0 [&>canvas]:mask-[linear-gradient(transparent,#000_22%,#000_40%,transparent_57%)]"
+      className="relative isolate scroll-mt-4 overflow-hidden bg-bg sm:scroll-mt-0"
     >
       {/* Press anywhere here, buttons included, and the field rings from that spot. */}
-      <DotGrid interactive every={6400} />
+      <DotGrid interactive every={6400} fade={FIELD} />
       <div className="relative mx-auto max-w-6xl px-5 pt-16 pb-8 sm:px-6 sm:pt-28 sm:pb-10">
         <SectionHeading
           index="05"

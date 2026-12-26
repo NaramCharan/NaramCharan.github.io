@@ -1,14 +1,19 @@
 /* eslint-disable react-hooks/immutability -- R3F useFrame updates the scene's own state outside React rendering. */
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import { EffectComposer, Bloom, ToneMapping } from "@react-three/postprocessing";
-import { ToneMappingMode } from "postprocessing";
+import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import * as THREE from "three";
+import Pace from "../three/Pace";
+import Warm from "../three/Warm";
 import WatchFrameRate from "../three/WatchFrameRate";
+import { prepareGeometry } from "../reactor3d/parts";
 import Beam from "./Beam";
+import { buildCradle } from "./cradle";
+import { firstDraws } from "./firstDraws";
 import Floor from "./Floor";
 import Machine from "./Machine";
 import { BEAM_ARRIVES, ease, pulseHeight, type Panel, type Show } from "./show";
@@ -64,25 +69,6 @@ function Lens({ stage, lift, panel }: Pick<Props, "stage" | "lift"> & { panel: P
   return null;
 }
 
-/** Compiles the shaders in the background, so the first frame doesn't freeze the page. */
-function Warm({ onWarm }: { onWarm: () => void }) {
-  const { gl, scene, camera } = useThree();
-  useEffect(() => {
-    let live = true;
-    // The scene is only ever drawn into float targets, and that is part of a shader's identity.
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-    gl.setRenderTarget(target);
-    const compiled = gl.compileAsync(scene, camera);
-    gl.setRenderTarget(null);
-    compiled.then(() => {
-      target.dispose();
-      if (live) onWarm();
-    });
-    return () => void (live = false);
-  }, [gl, scene, camera, onWarm]);
-  return null;
-}
-
 /** Runs the show: decides when the core strikes, the light spreads and the beam climbs. */
 function Director({
   show,
@@ -90,9 +76,10 @@ function Director({
   stage,
   presses,
   still,
+  pace,
   onReady,
   onLand,
-}: Pick<Props, "stage" | "presses" | "still" | "onReady" | "onLand"> & { show: Show; warm: boolean }) {
+}: Pick<Props, "stage" | "presses" | "still" | "onReady" | "onLand"> & { show: Show; warm: boolean; pace: RefObject<number> }) {
   const invalidate = useThree((s) => s.invalidate);
   const seen = useRef(presses.current);
   const frames = useRef(0);
@@ -102,6 +89,7 @@ function Director({
     invalidate(); // nothing else asks for the first frame when the loop is on demand
   }, [warm, still, invalidate]);
   useFrame((state, delta) => {
+    if (!warm) return; // a rehearsal, see firstDraws
     if (++frames.current === 3) onReady();
     if (still) {
       // A few frames for the environment and the floor's mirror to settle, then stop.
@@ -151,42 +139,35 @@ function Director({
       landed.current.scan = true;
       onLand(0.35);
     }
+
+    // Between rings the machine only drifts: half the frames look the same.
+    pace.current = (show.core >= 0 && show.spread < 3) || show.pulse < 3 || show.scan >= 0 ? 1 : 2;
   });
   return null;
 }
 
-export default function HoloCanvas({ stage, lift, presses, still, running, onReady, onLand }: Props) {
-  const [sharpness, setSharpness] = useState(2);
-  const [warm, setWarm] = useState(false);
-  const onWarm = useCallback(() => setWarm(true), []);
-  const show = useMemo<Show>(() => ({ t: 0, core: -1, spread: -1, pulse: 99, beam: 0, scan: -1 }), []);
-  const panel = useMemo<Panel>(() => ({ half: 3, bottom: 0.9 }), []);
-  const air = useRef<THREE.Group>(null);
-
+/** All there is to draw. Kept apart from the state in HoloCanvas: re-rendering the composer rebuilds its passes. */
+const Stage = memo(function Stage({
+  show,
+  panel,
+  composer,
+  onWarm,
+}: {
+  show: Show;
+  panel: Panel;
+  composer: RefObject<Composer | null>;
+  onWarm: () => void;
+}) {
+  const cradle = useRef<THREE.Group>(null);
+  const get = useThree((s) => s.get);
+  const live = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    return () => void (live.current = false);
+  }, []);
+  const compiled = () => void firstDraws(get(), show, () => live.current).then((done) => done && onWarm());
   return (
-    <Canvas
-      className="!absolute inset-0"
-      style={{ pointerEvents: "none" }}
-      frameloop={!warm ? "never" : still ? "demand" : running ? "always" : "never"}
-      dpr={[1, sharpness]}
-      shadows="percentage"
-      camera={{ manual: true, near: 4, far: 40 }}
-      gl={{ antialias: false, alpha: false, powerPreference: "high-performance" }}
-      onCreated={({ gl }) => gl.setClearColor("#000", 1)}
-    >
-      {!still && <WatchFrameRate onSlow={() => setSharpness((s) => Math.max(1, s - 0.25))} />}
-      <Warm onWarm={onWarm} />
-      <Lens stage={stage} lift={lift} panel={panel} />
-      <Director
-        show={show}
-        warm={warm}
-        stage={stage}
-        presses={presses}
-        still={still}
-        onReady={onReady}
-        onLand={onLand}
-      />
-
+    <>
       {/* Key light from behind, over the terminal's shoulder: at this angle the
           metal is only as bright as what it mirrors from the far side. */}
       <directionalLight
@@ -203,35 +184,83 @@ export default function HoloCanvas({ stage, lift, presses, still, running, onRea
       </directionalLight>
       <directionalLight position={[5, 2.4, 4]} intensity={0.5} color="#a9cfdc" />
 
-      <Environment resolution={512} frames={1}>
-        {/* The rings' flat faces mirror a narrow patch of sky behind them. Two slanted
-            strips cross it, so light lies across the disc in diagonal bands. */}
-        <group position={[-0.4, 2.75, -9]} rotation-z={0.5}>
-          <Lightformer intensity={9} color="#f4fbff" scale={[9, 0.42, 1]} />
-        </group>
-        <group position={[2.4, 2.5, -9]} rotation-z={0.42}>
-          <Lightformer intensity={3} color="#c9eef7" scale={[7, 0.16, 1]} />
-        </group>
-        <Lightformer target={[0, 0, 0]} intensity={2.5} color="#f4fbff" position={[-3, 5.5, -8]} scale={[10, 0.8, 1]} />
-        <Lightformer target={[0, 0, 0]} intensity={1.1} color="#dff6ff" position={[0, 8, -4]} scale={[9, 2.5, 1]} />
-        <Lightformer target={[0, 0, 0]} intensity={2.4} color="#dff6ff" position={[-9, 2.6, 0]} scale={[6, 1.4, 1]} />
-        <Lightformer target={[0, 0, 0]} intensity={2} color="#7fdcec" position={[9, 2, 0]} scale={[6, 1.6, 1]} />
-        {/* What faces the camera mirrors the floor in front: give it something to catch. */}
-        <Lightformer target={[0, 0, 0]} intensity={1.5} color="#ffb765" position={[-4.5, -2.2, 7]} scale={[4, 0.6, 1]} />
-        <Lightformer target={[0, 0, 0]} intensity={0.9} color="#9fdcea" position={[3.5, -2.6, 8]} scale={[7, 0.7, 1]} />
-        <Lightformer target={[0, 0, 0]} intensity={0.45} color="#d5e2e8" position={[0, 5, 10]} scale={[14, 5, 1]} />
-      </Environment>
+      <Machine show={show} cradle={cradle} />
+      <Beam show={show} panel={panel} />
+      <Floor show={show} cradle={cradle} />
 
-      <Machine show={show} />
-      <group ref={air}>
-        <Beam show={show} panel={panel} />
-      </group>
-      <Floor show={show} air={air} />
-
-      <EffectComposer multisampling={4}>
+      <EffectComposer ref={composer} multisampling={4}>
         <Bloom intensity={0.6} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.62} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
+      <Warm composer={composer} onWarm={compiled}>
+        <Environment resolution={512} frames={1}>
+          {/* The rings' flat faces mirror a narrow patch of sky behind them. Two slanted
+              strips cross it, so light lies across the disc in diagonal bands. */}
+          <group position={[-0.4, 2.75, -9]} rotation-z={0.5}>
+            <Lightformer intensity={9} color="#f4fbff" scale={[9, 0.42, 1]} />
+          </group>
+          <group position={[2.4, 2.5, -9]} rotation-z={0.42}>
+            <Lightformer intensity={3} color="#c9eef7" scale={[7, 0.16, 1]} />
+          </group>
+          <Lightformer target={[0, 0, 0]} intensity={2.5} color="#f4fbff" position={[-3, 5.5, -8]} scale={[10, 0.8, 1]} />
+          <Lightformer target={[0, 0, 0]} intensity={1.1} color="#dff6ff" position={[0, 8, -4]} scale={[9, 2.5, 1]} />
+          <Lightformer target={[0, 0, 0]} intensity={2.4} color="#dff6ff" position={[-9, 2.6, 0]} scale={[6, 1.4, 1]} />
+          <Lightformer target={[0, 0, 0]} intensity={2} color="#7fdcec" position={[9, 2, 0]} scale={[6, 1.6, 1]} />
+          {/* What faces the camera mirrors the floor in front: give it something to catch. */}
+          <Lightformer target={[0, 0, 0]} intensity={1.5} color="#ffb765" position={[-4.5, -2.2, 7]} scale={[4, 0.6, 1]} />
+          <Lightformer target={[0, 0, 0]} intensity={0.9} color="#9fdcea" position={[3.5, -2.6, 8]} scale={[7, 0.7, 1]} />
+          <Lightformer target={[0, 0, 0]} intensity={0.45} color="#d5e2e8" position={[0, 5, 10]} scale={[14, 5, 1]} />
+        </Environment>
+      </Warm>
+    </>
+  );
+});
+
+export default function HoloCanvas({ stage, lift, presses, still, running, onReady, onLand }: Props) {
+  const [sharpness, setSharpness] = useState(1.75); // looks the same as 2, with a quarter fewer pixels
+  const [built, setBuilt] = useState(false);
+  const [warm, setWarm] = useState(false);
+  const [onWarm] = useState(() => () => setWarm(true));
+  const composer = useRef<Composer>(null);
+  const pace = useRef(1);
+  const show = useMemo<Show>(() => ({ built: false, t: 0, core: -1, spread: -1, pulse: 99, beam: 0, scan: -1 }), []);
+  const panel = useMemo<Panel>(() => ({ half: 3, bottom: 0.9 }), []);
+  useEffect(() => {
+    let gone = false;
+    prepareGeometry().then(() => {
+      if (gone) return;
+      buildCradle();
+      setBuilt(true);
+    });
+    return () => void (gone = true);
+  }, []);
+  if (!built) return null;
+
+  return (
+    <Canvas
+      className="!absolute inset-0"
+      style={{ pointerEvents: "none" }}
+      frameloop={warm && (still || running) ? "demand" : "never"}
+      dpr={[1, sharpness]}
+      shadows="percentage"
+      camera={{ manual: true, near: 4, far: 40 }}
+      gl={{ antialias: false, alpha: false, powerPreference: "high-performance" }}
+      onCreated={({ gl }) => gl.setClearColor("#000", 1)}
+    >
+      <Pace pace={pace} running={warm && running && !still} />
+      {!still && <WatchFrameRate pace={pace} onSlow={() => setSharpness((s) => Math.max(1, s - 0.25))} />}
+      <Lens stage={stage} lift={lift} panel={panel} />
+      <Director
+        show={show}
+        warm={warm}
+        stage={stage}
+        presses={presses}
+        still={still}
+        pace={pace}
+        onReady={onReady}
+        onLand={onLand}
+      />
+      <Stage show={show} panel={panel} composer={composer} onWarm={onWarm} />
     </Canvas>
   );
 }

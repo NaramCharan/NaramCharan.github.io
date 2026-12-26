@@ -32,12 +32,18 @@ export function useStage(ref: RefObject<Element | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // It has to stay near for a moment: right after load the hero hasn't grown
+    // yet, so the next section is close by, and its 3D would hold up the hero's.
+    let wait: ReturnType<typeof setTimeout>;
     const near = new IntersectionObserver(
       ([e]) => {
+        clearTimeout(wait);
         if (!e.isIntersecting) return;
-        near.disconnect();
-        if (hasGpu()) setMounted(true);
-        else setUnsupported(true);
+        wait = setTimeout(() => {
+          near.disconnect();
+          if (hasGpu()) setMounted(true);
+          else setUnsupported(true);
+        }, 250);
       },
       { rootMargin: "100% 0px" },
     );
@@ -45,6 +51,7 @@ export function useStage(ref: RefObject<Element | null>) {
     near.observe(el);
     on.observe(el);
     return () => {
+      clearTimeout(wait);
       near.disconnect();
       on.disconnect();
     };
