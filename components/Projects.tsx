@@ -168,7 +168,7 @@ function ProjectRow({ p, first, onBrief }: { p: Project; first: boolean; onBrief
       <figure className="holo-figure relative order-first lg:order-last lg:pt-[calc(100dvh-15.5rem)]">
         <div aria-hidden data-holo={p.id} className="holo-slot h-[min(92vw,27rem)] lg:absolute lg:inset-0 lg:h-auto" />
         {/* On wide screens the caption waits at the foot of the screen while its project passes. */}
-        <figcaption data-holo-caption className="pointer-events-none select-none pb-6 pt-1 lg:sticky lg:top-[calc(100dvh-8.75rem)] lg:pb-8 lg:pl-6 lg:pt-0">
+        <figcaption data-holo-caption className="pointer-events-none select-none pb-6 pt-1 lg:sticky lg:top-[calc(100dvh-7.75rem)] lg:pb-4 lg:pl-6 lg:pt-0">
           <p className="font-[family-name:var(--font-display)] text-lg font-semibold text-text">{p.stage.title}</p>
           <p className="mt-1 max-w-[52ch] text-sm leading-relaxed text-text-muted">{p.stage.text}</p>
           {first && <p className="holo-hint mt-1.5 text-xs text-cyan-bright">Drag to turn it, or pick out a single block.</p>}

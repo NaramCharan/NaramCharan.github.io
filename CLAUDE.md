@@ -230,17 +230,29 @@ Every reading section now has one 3D piece of its own; the hero and /armor were 
   a real GPU) and `three/WatchFrameRate.tsx` (lower the sharpness only when the GPU really can't
   keep up). Playwright runs without a GPU, so the browser tests cover the fallbacks: check the 3D
   itself in a browser that has one.
-- **Speed rules (2026-12-26, the user said the site lagged; both causes were measured).**
-  - three.js compiles a shader the first time it draws it and the page freezes meanwhile (0.9 to
-    2.3 s a section). So every canvas ends with `<Warm composer={ref} onWarm={...}>` from
-    `three/Warm.tsx`, with its `<Environment>` inside, and stays on `frameloop="never"` with the flat
-    version showing until `onWarm`. macOS keeps compiled shaders, so a second load looks fine:
-    test with shaders the machine has never seen (add a unique comment to every shader source).
+- **Speed rules (2026-12-26, the user said the site lagged; the causes were measured).**
+  - three.js compiles a shader the first time it draws it, and the GPU finishes it only then; the
+    page froze for 0.9 to 2.3 s a section. So every canvas ends with `<Warm composer={ref}
+    onWarm={...}>` from `three/Warm.tsx`, with its `<Environment>` inside, and stays on
+    `frameloop="never"` with the flat version showing until `onWarm`. Warm compiles in the
+    background, then draws each kind of part once, unseen. Contact does that last step itself
+    (`contact3d/firstDraws.ts`), because of its mirror.
+  - Stages get ready one at a time, the nearest first (`three/turns.ts`), and for the first 2.5 s
+    `useStage` keeps the page for the hero. Two at once hold each other and the page up.
+  - Judge a first visit on the **production build** and with shaders the machine has never seen (add
+    something unique to every shader source): macOS keeps compiled shaders, so a second load always
+    looks fine, and dev checks every shader, so it always looks bad.
   - The user's MacBook Air has no fan, so a frame should cost about a third of its 16.7 ms, not two.
-    What worked on Projects (10 to 15 ms down to 3 to 4): a canvas only as big as its scene,
-    dpr 1.75 (looks the same as 2; 1.5 is softer), shadows redrawn only when something moves, and
-    `three/Pace.tsx`, which draws every second frame while a scene only drifts. Pass the same
-    `pace` to `WatchFrameRate`, or the skipped frames read as a slow GPU.
+    What worked: a canvas only as big as its scene, dpr 1.75 (looks the same as 2; 1.5 is softer),
+    shadows redrawn only when something moves, no more segments than the size on screen shows,
+    parts that share a material joined (`contact3d/weld.ts`), `three/skipDarkLights.ts` for lit metal
+    (same picture), and `three/Pace.tsx`, which draws every second frame while a scene only drifts.
+    Pass the same `pace` to `WatchFrameRate`, or the skipped frames read as a slow GPU.
+  - Animations off screen still cost: `PauseOffScreen` rests the endless ones of every section that
+    is out of view. When measuring with vsync off, keep one small element moving, or the browser's
+    idle wait after a frame counts as cost.
+  - The About helmet falls back to a still of itself (`public/models/mark3-helmet.webp`, same CC BY
+    credit) without a GPU.
   - 3D code loads through `dynamic(() => import(...).catch(...))`, so a failed download leaves the
     flat version instead of an empty space.
 - A canvas with NEUTRAL tone mapping renders `#05080f` darker than the page. Use

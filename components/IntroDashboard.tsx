@@ -361,12 +361,16 @@ export default function IntroDashboard() {
       >
         {/* WebGL reactor (or static fallback under reduced motion) */}
         {reduced ? (
-          <div className="relative z-10 h-56 w-56 sm:h-64 sm:w-64">
+          // Where the 3D one parks; from lg up its rim meets HeroHud's conduits.
+          <div className="absolute left-1/2 top-[34%] aspect-square w-56 -translate-x-1/2 -translate-y-1/2 sm:w-64 lg:w-[min(51.5dvh,34.3vw)] [&_svg]:max-h-none">
             <ArcReactorStatic />
           </div>
         ) : (
           <ReactorStage />
         )}
+
+        {/* Over the canvas, under the text: above it, the buttons looked switched off. */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[6] h-32 bg-gradient-to-b from-transparent to-bg" />
 
         {/* Waves leave from the dial's rim, so the name stays on calm ground. */}
         {reduced ? (
@@ -521,13 +525,15 @@ export default function IntroDashboard() {
         </div>
 
         {/* Header + scroll hint (sits below the always-visible navbar) */}
-        <div
-          className="pointer-events-none absolute left-1/2 top-[74px] z-20 -translate-x-1/2 whitespace-nowrap mono text-[10px] tracking-[0.5em] text-cyan/70"
-          // Gone before the reactor rises to park where this label sits.
-          style={{ opacity: "calc((0.84 - var(--p, 0)) * 12)" }}
-        >
-          J.A.R.V.I.S // MARK XLII
-        </div>
+        {!reduced && (
+          <div
+            className="pointer-events-none absolute left-1/2 top-[74px] z-20 -translate-x-1/2 whitespace-nowrap mono text-[10px] tracking-[0.5em] text-cyan/70"
+            // Gone before the reactor rises to park where this label sits.
+            style={{ opacity: "calc((0.84 - var(--p, 0)) * 12)" }}
+          >
+            J.A.R.V.I.S // MARK XLII
+          </div>
+        )}
         {!reduced && (
           <div className="ia-hint pointer-events-none absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
             <span className="mono text-[11px] tracking-[0.35em] text-cyan sm:text-xs">LET&apos;S DIVE IN</span>
@@ -560,7 +566,6 @@ export default function IntroDashboard() {
           </div>
         )}
 
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[15] h-32 bg-gradient-to-b from-transparent to-bg" />
       </div>
     </section>
   );

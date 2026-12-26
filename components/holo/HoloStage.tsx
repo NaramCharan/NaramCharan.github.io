@@ -230,7 +230,7 @@ function Scene({
 
     // Beside the cards, a caption only shows while it waits at the foot of the screen, clear of the shape.
     el.querySelectorAll<HTMLElement>("[data-holo-caption]").forEach((c) => {
-      const off = Math.abs(c.getBoundingClientRect().top - (window.innerHeight - 140));
+      const off = Math.abs(c.getBoundingClientRect().top - (window.innerHeight - 124));
       const opacity = beside ? clamp(1.5 - off / 60, 0, 1).toFixed(2) : "";
       if (c.dataset.at !== opacity) c.style.opacity = c.dataset.at = opacity;
     });
