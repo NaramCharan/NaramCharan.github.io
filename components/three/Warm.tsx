@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { useThree } from "@react-three/fiber";
 import { Effect, KawaseBlurPass, Pass, ToneMappingEffect, type EffectComposer } from "postprocessing";
 import * as THREE from "three";
-import { takeTurn } from "./turns";
+import { calm, takeTurn } from "./turns";
 
 /** Parts of three's PMREMGenerator that have no public way to compile early. */
 type Prefilter = THREE.PMREMGenerator & {
@@ -35,12 +35,6 @@ function passMaterials(composer: EffectComposer) {
   return found;
 }
 
-/**
- * Reads what three.js needs to know of each shader. Left to the first draw, in
- * the middle of a frame, it waits for everything the GPU was given so far.
- */
-const introduce = (gl: THREE.WebGLRenderer) => gl.info.programs?.forEach((p) => (p as unknown as { getUniforms: () => void }).getUniforms());
-
 /** Resolves once the GPU has done all it was given, without holding up the page. */
 function idle(gl: THREE.WebGLRenderer) {
   const context = gl.getContext() as WebGL2RenderingContext;
@@ -53,6 +47,23 @@ function idle(gl: THREE.WebGLRenderer) {
     };
     setTimeout(poll);
   });
+}
+
+/**
+ * Reads what three.js needs to know of each shader. Left to the first draw, in
+ * the middle of a frame, it waits for everything the GPU was given so far.
+ */
+async function introduce(gl: THREE.WebGLRenderer, live: () => boolean) {
+  let since = -Infinity;
+  for (const program of [...(gl.info.programs ?? [])]) {
+    if (performance.now() - since > 8) {
+      await idle(gl);
+      await calm(gl.domElement);
+      if (!live()) return;
+      since = performance.now();
+    }
+    (program as unknown as { getUniforms: () => void }).getUniforms();
+  }
 }
 
 /**
@@ -87,6 +98,7 @@ async function firstDraws(gl: THREE.WebGLRenderer, scene: THREE.Scene, render: (
     render();
     kind.forEach((o) => o.layers.disableAll());
     await idle(gl);
+    await calm(gl.domElement);
     if (!live()) break;
   }
   undo.forEach((u) => u());
@@ -172,11 +184,9 @@ export default function Warm({
       filter.compileCubemapShader();
       gl.setRenderTarget(null);
       junk.push(filter);
-      ready().then(() => {
-        if (!live) return;
-        introduce(gl);
-        setStudio(true);
-      });
+      ready()
+        .then(() => introduce(gl, () => live))
+        .then(() => live && setStudio(true));
     } else {
       const image = (scene.environment?.image ?? []) as { width?: number }[];
       const filter: Prefilter = new THREE.PMREMGenerator(gl);
@@ -210,11 +220,8 @@ export default function Warm({
             passMaterials(composer.current).forEach((screen, material) => compile(new THREE.Mesh(bare, material), screen ? null : target));
           return ready();
         })
-        .then(() => {
-          if (!live) return;
-          introduce(gl);
-          return draw ? firstDraws(gl, scene, () => (composer?.current ? composer.current.render(0) : gl.render(scene, camera)), () => live) : undefined;
-        })
+        .then(() => introduce(gl, () => live))
+        .then(() => (live && draw ? firstDraws(gl, scene, () => (composer?.current ? composer.current.render(0) : gl.render(scene, camera)), () => live) : undefined))
         .then(() => live && done.current())
         .then(() => live && leave.current());
     }

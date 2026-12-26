@@ -262,8 +262,8 @@ h1 { letter-spacing: -0.035em; }
 }
 .animate-dash-flow { animation: dash-flow 1.2s linear infinite; }
 
-/* Hero phase rail — IntroDashboard's ScrollTrigger stamps data-seg + --p on the
-   #top track; pure CSS lights the active phase and scrubs the bar, so the
+/* Hero phase rail — IntroDashboard's ScrollTrigger stamps data-seg on the #top
+   track and --p on every [data-p] in it; pure CSS lights the active phase and scrubs the bar, so the
    rail never needs its own JS. Fades in as the scroll hint fades out, and
    back out just before the CTAs land (both edges keyed to --p; opacity
    clamps out-of-range values to [0,1] for free). */
@@ -428,9 +428,19 @@ svg[data-assembling="true"] .ar-part {
 
 /* ── Projects stage (components/holo) ──
    One full-screen canvas sticks behind the project list; every project has a
-   slot beside its card (above it on phones) that its shape stands in.
+   slot beside its card (above it below lg) that its shape stands in.
+   Below lg the canvas is a slot high and moves to the one on screen.
    Without a GPU (`off`) the slots go and the cards stand alone. */
 .holo-stage { mask-image: linear-gradient(transparent, #000 9%, #000 86%, transparent); }
+@media (width < 64rem) {
+  .holo-stage {
+    position: absolute;
+    top: calc(var(--slot, 0px) - 1.5rem);
+    inset-inline: 0;
+    height: calc(var(--slot-height) + 3.5rem);
+    mask-image: none;
+  }
+}
 [data-stage="off"] .holo-figure { display: none; }
 [data-stage="off"] .holo-row { display: block; max-width: 48rem; margin-inline: auto; }
 .holo-canvas { animation: holo-in 1.2s ease-out both; }
@@ -541,15 +551,22 @@ svg[data-assembling="true"] .ar-part {
     radial-gradient(42% 38% at 16% 80%, rgba(34, 211, 238, 0.08), transparent 70%);
 }
 .sw-floor {
-  background-image:
-    linear-gradient(rgba(34, 211, 238, 0.4) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(34, 211, 238, 0.4) 1px, transparent 1px);
-  background-size: 64px 64px;
+  overflow: hidden;
   transform: perspective(420px) rotateX(70deg);
   transform-origin: 50% 100%;
   -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 80%);
   mask-image: linear-gradient(to top, #000 0%, transparent 80%);
   opacity: 0.45;
+}
+/* Rolls by moving, one square at most: shifting the background instead painted the whole floor anew at every scroll step. */
+.sw-floor > div {
+  position: absolute;
+  inset: -64px 0 0;
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.4) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.4) 1px, transparent 1px);
+  background-size: 64px 64px;
+  will-change: transform;
 }
 /* cards surface out of the depth of the world */
 .sw-grid { perspective: 1400px; }

@@ -120,7 +120,7 @@ function SystemCard({ s, index }: { s: SkillSystem; index: number }) {
   return (
     <HudPanel
       choreograph={bringOnline}
-      className="@container rounded-xl border border-line bg-surface/65 p-5 backdrop-blur-[3px] sm:p-7"
+      className="@container rounded-xl border border-line bg-surface/75 p-5 sm:p-7"
     >
       {/* Narrow card: the emblem sits beside the title and the skills get the full width. */}
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 @md:grid-rows-[auto_1fr] @md:gap-x-6">

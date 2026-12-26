@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
+import { scrolling } from "./scrolling";
 
 let supported: boolean | undefined;
 /**
@@ -34,11 +35,12 @@ export function useStage(ref: RefObject<Element | null>) {
     if (!el) return;
     // The next section is already near when the page loads. For the first
     // seconds the hero gets the page to itself, unless the visitor moves on.
+    // Opening a canvas holds up a frame or two, so that waits for the scroll to rest.
     let wait: ReturnType<typeof setTimeout>;
     const start = () => {
       const { top, bottom } = el.getBoundingClientRect();
       const here = top < window.innerHeight && bottom > 0;
-      if (!here && performance.now() < 2500) return void (wait = setTimeout(start, 100));
+      if (!here && (performance.now() < 2500 || scrolling())) return void (wait = setTimeout(start, 100));
       near.disconnect();
       if (hasGpu()) setMounted(true);
       else setUnsupported(true);

@@ -38,14 +38,14 @@ const during = (from: number) => `clamp(0, (var(--p, 0) - ${from}) / 0.16, 1)`;
 function DrawnReactor({ loading }: { loading: boolean }) {
   return (
     <div
-      className="absolute inset-0 [--drop:29.6dvh] [--rise:14.1%] sm:[--drop:18.3dvh] sm:[--rise:11.3%]"
+      className="absolute inset-0 [--drop:29.6svh] [--rise:14.1%] sm:[--drop:18.3svh] sm:[--rise:11.3%]"
       style={{ "--up": during(0.3), "--parked": during(0.8) } as React.CSSProperties}
     >
       <div
         className="absolute left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 [&_svg]:max-h-none"
         style={{
           top: "calc(50% - var(--up) * (5% + var(--parked) * var(--rise)))",
-          width: "calc(14rem + var(--up) * (70.5dvh - 14rem - var(--parked) * var(--drop)))",
+          width: "calc(14rem + var(--up) * (70.5svh - 14rem - var(--parked) * var(--drop)))",
           opacity: "calc(0.4 + var(--up) * 0.6)",
         }}
       >
@@ -99,7 +99,7 @@ function ReactorStage() {
   return (
     // Faint at rest (scattered parts can't glint over the identity text), full
     // strength as soon as the scroll assembly begins.
-    <div ref={box} aria-hidden className="absolute inset-0" style={{ opacity: "calc(0.25 + var(--p, 0) * 6)", backgroundImage: BACKDROP }}>
+    <div ref={box} data-p aria-hidden className="absolute inset-0" style={{ opacity: "calc(0.25 + var(--p, 0) * 6)", backgroundImage: BACKDROP }}>
       {!covered && <DrawnReactor loading={!unsupported && !failed} />}
       {idle && mounted && (
         <div
@@ -295,6 +295,7 @@ export default function IntroDashboard() {
   useLayoutEffect(() => {
     const track = trackRef.current;
     if (!track || reduced) return;
+    const followers = track.querySelectorAll<HTMLElement>("[data-p]");
 
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
@@ -305,8 +306,9 @@ export default function IntroDashboard() {
           end: "bottom bottom",
           scrub: true,
           // --p and data-seg let CSS and HeroHud follow the scroll without React re-renders.
+          // --p goes only on what reads it: on the track it restyled all 800 elements at every step.
           onUpdate: ({ progress: p }) => {
-            track.style.setProperty("--p", p.toFixed(4));
+            followers.forEach((el) => el.style.setProperty("--p", p.toFixed(4)));
             track.dataset.seg = p < 0.28 ? "a" : p < 0.74 ? "b" : "c";
           },
         },
@@ -354,13 +356,15 @@ export default function IntroDashboard() {
       // 180vh: one sequence (the reactor). More was too long a runway for a portfolio.
       className={reduced ? "relative" : "relative h-[180vh]"}
     >
+      {/* svh: a phone's address bar comes and goes with the scroll, and a stage that
+          follows it lays out anew and gets new WebGL buffers in mid-scroll. */}
       <div
-        className="sticky top-0 flex h-dvh flex-col items-center justify-center overflow-hidden bg-bg"
+        className="sticky top-0 flex h-svh flex-col items-center justify-center overflow-hidden bg-bg"
       >
         {/* WebGL reactor (or static fallback under reduced motion) */}
         {reduced ? (
           // Where the 3D one parks; from lg up its rim meets HeroHud's conduits.
-          <div className="absolute left-1/2 top-[34%] aspect-square w-56 -translate-x-1/2 -translate-y-1/2 sm:w-64 lg:w-[min(51.5dvh,34.3vw)] [&_svg]:max-h-none">
+          <div className="absolute left-1/2 top-[34%] aspect-square w-56 -translate-x-1/2 -translate-y-1/2 sm:w-64 lg:w-[min(51.5svh,34.3vw)] [&_svg]:max-h-none">
             <ArcReactorStatic />
           </div>
         ) : (
@@ -530,6 +534,7 @@ export default function IntroDashboard() {
         {/* Header + scroll hint (sits below the always-visible navbar) */}
         {!reduced && (
           <div
+            data-p
             className="pointer-events-none absolute left-1/2 top-[74px] z-20 -translate-x-1/2 whitespace-nowrap mono text-[10px] tracking-[0.5em] text-cyan/70"
             // Gone before the reactor rises to park where this label sits.
             style={{ opacity: "calc((0.84 - var(--p, 0)) * 12)" }}
@@ -549,9 +554,10 @@ export default function IntroDashboard() {
 
         {/* Phase rail — takes over the scroll hint's slot once scrolling starts.
             Which phase is lit + the bar's fill are driven entirely by the
-            data-seg/--p the scroll stamps on the track (see .seg-rail CSS). */}
+            data-seg on the track and --p on this element (see .seg-rail CSS). */}
         {!reduced && (
           <div
+            data-p
             aria-hidden
             className="seg-rail pointer-events-none absolute bottom-7 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2"
           >

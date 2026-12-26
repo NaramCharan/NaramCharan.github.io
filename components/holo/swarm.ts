@@ -205,7 +205,8 @@ const LIGHT = /* glsl */ `
 
 export type Swarm = ReturnType<typeof buildSwarm>;
 
-export function buildSwarm(shapes: Shape[]) {
+/** `fine`: chamfered blocks. On a phone a chamfer is half a pixel wide, and costs most of the triangles. */
+export function buildSwarm(shapes: Shape[], fine: boolean) {
   const uniforms = {
     uPlace: { value: pack(shapes, "place") },
     uSize: { value: pack(shapes, "size") },
@@ -253,10 +254,14 @@ export function buildSwarm(shapes: Shape[]) {
       .replace("#include <begin_vertex>", "fly();\nvec3 transformed = blockAt;");
   };
 
-  const mesh = new THREE.Mesh(chamferedCube(), metal(false));
-  mesh.customDepthMaterial = shadow;
-  mesh.castShadow = mesh.receiveShadow = true;
-  const reflection = new THREE.Mesh(plainCube(), metal(true));
+  const plain = plainCube();
+  const mesh = new THREE.Mesh(fine ? chamferedCube() : plain, metal(false));
+  mesh.receiveShadow = true;
+  const reflection = new THREE.Mesh(plain, metal(true));
+  // The plain blocks throw the shadows too, the right way up: nobody can see a chamfer in one.
+  reflection.castShadow = true;
+  reflection.customDepthMaterial = shadow;
+  reflection.material.shadowSide = THREE.BackSide;
   mesh.frustumCulled = reflection.frustumCulled = false;
 
   return {

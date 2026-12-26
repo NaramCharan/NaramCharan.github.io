@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { RootState } from "@react-three/fiber";
+import { calm } from "../three/turns";
 import type { Show } from "./show";
 
 /** Resolves once the GPU has done all it was given, without holding up the page. */
@@ -46,6 +47,7 @@ export async function firstDraws({ gl, scene, advance }: RootState, show: Show, 
   const parts = [...kinds.values()].flat();
   parts.forEach((o) => (o.visible = false));
   for (const kind of kinds.values()) {
+    await calm(gl.domElement);
     if (!live()) return false;
     kind.forEach((o) => (o.visible = true));
     // Two frames: the mirror and the shadows take turns.

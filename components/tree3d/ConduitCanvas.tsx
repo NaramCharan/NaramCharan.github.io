@@ -7,7 +7,7 @@ import { Bloom, EffectComposer, ToneMapping } from "@react-three/postprocessing"
 import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import Pace from "../three/Pace";
 import Warm from "../three/Warm";
-import WatchFrameRate from "../three/WatchFrameRate";
+import { isTouch, movingPace, useSharpness } from "../three/effort";
 import Conduit from "./Conduit";
 import { conduit } from "./signal";
 import { PX, type Layout } from "./useLayout";
@@ -28,7 +28,7 @@ function Eye({ layout, paceRef }: { layout: Layout; paceRef: RefObject<number> }
   useFrame(({ camera, gl }) => {
     const rect = gl.domElement.getBoundingClientRect();
     const { build, lit, pulse } = conduit;
-    paceRef.current = rect.top !== top.current || build < 1 || lit < 1 || (pulse > -0.15 && pulse < 1.35) ? 1 : 2;
+    paceRef.current = rect.top !== top.current || build < 1 || lit < 1 || (pulse > -0.15 && pulse < 1.35) ? movingPace() : 2;
     top.current = rect.top;
     const below = (rect.top + rect.height / 2 - window.innerHeight / 2) / PX;
     const x = 0;
@@ -75,7 +75,8 @@ export default function ConduitCanvas({
   still: boolean;
   onDrawn: () => void;
 }) {
-  const [sharpness, setSharpness] = useState(1.75);
+  const [touch] = useState(isTouch);
+  const sharpness = useSharpness(touch ? 1.5 : 1.75);
   const composer = useRef<Composer>(null);
   const pace = useRef(1);
   const [warm, setWarm] = useState(false);
@@ -86,11 +87,11 @@ export default function ConduitCanvas({
       camera={{ manual: true, near: NEAR, far: FAR, position: [0, 0, DISTANCE] }}
       frameloop={warm && running ? "demand" : "never"}
       dpr={[1, sharpness]}
+      resize={{ scroll: false }}
       shadows="percentage"
       gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
     >
       <Pace pace={pace} running={warm && running && !still} />
-      <WatchFrameRate pace={pace} onSlow={() => setSharpness((s) => Math.max(1, s - 0.25))} />
       <Eye layout={layout} paceRef={pace} />
       <Drawn onDrawn={onDrawn} redraw={`${warm}${running}${still}${JSON.stringify(layout)}`} />
 
@@ -110,7 +111,7 @@ export default function ConduitCanvas({
       <directionalLight position={[-2, -6, -6]} intensity={1} color="#3fa6bd" />
 
       <EffectComposer ref={composer} multisampling={4}>
-        <Bloom intensity={0.8} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.6} />
+        <Bloom intensity={0.8} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur levels={touch ? 6 : 8} radius={0.6} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
 

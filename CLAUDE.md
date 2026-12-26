@@ -106,10 +106,9 @@ content is REAL, sourced from naramcharan.me.
   `Reactor3D.tsx`: assembly + ignition that travels outward (core → triangle → nodes →
   tubes → vanes → rim), then calms from p 0.82 so the name reads; the root settles to
   0.74 (0.58 under 640px) and rises. HeroHud's conduits dock on that final rim size.
-  Rendering: 4x MSAA in the composer, DPR up to 2, shadows, Bloom threshold 1 (only light
-  sources exceed 1), NEUTRAL tone mapping. `WatchFrameRate` lowers DPR only on sustained
-  slowness (drei's PerformanceMonitor dropped it on load hitches). Holds 60fps at 2880x1800
-  on an M4. Dev-only `window.__pin` pins progress. `ArcReactorStatic.tsx` is the same machine,
+  Rendering: 4x MSAA in the composer, DPR 1.4 while it builds and up to 2 once parked, shadows,
+  Bloom threshold 1 (only light sources exceed 1), NEUTRAL tone mapping. Only `Thrift` in
+  `HeroCanvas.tsx` may size its buffers. Dev-only `window.__pin` pins progress. `ArcReactorStatic.tsx` is the same machine,
   same proportions, in pure SVG: change both together. **Quirk:**
   in the hidden preview tab rAF is throttled → the R3F loop + ScrollTrigger freeze;
   each `preview_screenshot` pumps a few frames (scroll via eval →
@@ -210,8 +209,8 @@ Every reading section now has one 3D piece of its own; the hero was left alone.
 - **Contact: the projector** (`components/contact3d/`): the hero's reactor lying face up in a cradle,
   beaming the terminal. It reuses `reactor3d/`, so a change to the hero reactor shows here too.
 - Shared: `three/useStage.ts` (mount one screen early, draw only on screen, and not at all without
-  a real GPU) and `three/WatchFrameRate.tsx` (lower the sharpness only when the GPU really can't
-  keep up). Playwright runs without a GPU, so the browser tests cover the fallbacks: check the 3D
+  a real GPU) and `three/effort.ts` (one quality level for the whole page, lowered only when the
+  GPU really can't keep up). Playwright runs without a GPU, so the browser tests cover the fallbacks: check the 3D
   itself in a browser that has one.
 - **Speed rules (2026-12-26, the user said the site lagged; the causes were measured).**
   - three.js compiles a shader the first time it draws it, and the GPU finishes it only then; the
@@ -228,9 +227,22 @@ Every reading section now has one 3D piece of its own; the hero was left alone.
   - The user's MacBook Air has no fan, so a frame should cost about a third of its 16.7 ms, not two.
     What worked: a canvas only as big as its scene, dpr 1.75 (looks the same as 2; 1.5 is softer),
     shadows redrawn only when something moves, no more segments than the size on screen shows,
-    parts that share a material joined (`contact3d/weld.ts`), `three/skipDarkLights.ts` for lit metal
-    (same picture), and `three/Pace.tsx`, which draws every second frame while a scene only drifts.
-    Pass the same `pace` to `WatchFrameRate`, or the skipped frames read as a slow GPU.
+    parts that share a material joined (`contact3d/weld.ts`), `three/tuneMetal.ts` for lit metal
+    (same picture; it also caps glints, which sparkle otherwise), and `three/Pace.tsx`, which draws
+    30 frames a second while a scene only drifts. It goes by the clock, not by counting frames:
+    phones run at 120, or at 30 to save the battery.
+  - Phones and scrolling (second round, same day). Test with the GPU kept busy by another page and
+    the live version in alternating runs: an idle M4 shows 60 for everything, and a warm one lies.
+    - While the page scrolls, never size a canvas, open one, or get one ready off screen: each holds
+      the page up to 200 ms on a busy GPU. Wait for `scrolling()` (`three/scrolling.ts`) to end.
+    - Stages are `svh` or `lvh`, never `dvh`: the address bar moves in mid-scroll and rebuilt every
+      buffer. Tests don't see it, because an emulated phone has no address bar.
+    - A CSS variable that changes with the scroll goes on the elements that read it (`data-p`), not
+      on a section: that restyled 800 elements a step.
+    - In an animated SVG fade with `stroke-opacity`, not `opacity` on groups: the dial's 120
+      see-through groups cost more than all the 3D.
+    - No `backdrop-blur` on phones. Below lg the Projects canvas is one slot high and moves from
+      slot to slot, instead of a full screen that follows the scroll.
   - Animations off screen still cost: `PauseOffScreen` rests the endless ones of every section that
     is out of view. When measuring with vsync off, keep one small element moving, or the browser's
     idle wait after a frame counts as cost.
@@ -244,6 +256,8 @@ Every reading section now has one 3D piece of its own; the hero was left alone.
   load. The phone menu must not animate `height`: framer-motion then calls `scrollTo` and cancels
   the scroll to the tapped section (the menu was dead on the live site because of it).
 - If a CSS edit doesn't show in dev, save the file again: Turbopack sometimes misses a write.
+- `npm run build` often exits 1 the first time and can leave an old stylesheet in `out/`. Run it again
+  until it exits 0 before you measure or test anything.
 
 ## Copy rules from the simulated visitor review (2026-12)
 - Headline metrics lead with the number experts trust: precision next to recall, F1 over

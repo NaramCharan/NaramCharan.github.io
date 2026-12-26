@@ -99,7 +99,7 @@ export default function Floor({ show, cradle }: { show: Show; cradle: RefObject<
     scene.traverse((o) => void (o instanceof THREE.Light && o.layers.enable(MIRRORED)));
   }, [cradle, scene]);
 
-  useFrame(({ gl, camera, size }) => {
+  useFrame(({ gl, camera, size, frameloop }) => {
     const u = material.uniforms;
     u.uTime.value = show.t;
     u.uGlow.value = glowAt(show, 2.8);
@@ -114,9 +114,12 @@ export default function Floor({ show, cradle }: { show: Show; cradle: RefObject<
     const resized = target.width !== width || target.height !== height;
     if (resized) target.setSize(width, height);
 
-    // Mirror and shadows change so slowly that they can take turns.
+    // Mirror and shadows change so slowly that each needs only one frame in four (in two while firstDraws rehearses).
     gl.shadowMap.autoUpdate = false;
-    if (frame.current++ % 2 && !resized) return void (gl.shadowMap.needsUpdate = true);
+    const cycle = frameloop === "never" ? 2 : 4;
+    const turn = frame.current++ % cycle;
+    if (turn === cycle / 2) gl.shadowMap.needsUpdate = true;
+    if (turn && !resized) return;
 
     // The camera, reflected in the floor.
     const flip = (v: THREE.Vector3) => v.setY(2 * FLOOR - v.y);

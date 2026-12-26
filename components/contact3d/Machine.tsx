@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "rea
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import Reactor3D from "../reactor3d/Reactor3D";
-import { skipDarkLights } from "../three/skipDarkLights";
+import { tuneMetal } from "../three/tuneMetal";
 import { buildCradle } from "./cradle";
 import { backlight, neon, prism } from "./glow";
 import { glowAt, type Show } from "./show";
@@ -47,7 +47,7 @@ export default function Machine({ show, cradle }: { show: Show; cradle: RefObjec
   const geo = useMemo(() => buildCradle(), []);
   const mat = useMemo(() => {
     const metal = (o: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ metalness: 1, ...o });
-    return skipDarkLights({
+    return tuneMetal({
       body: metal({ color: "#34424d", roughness: 0.36, anisotropy: 0.75, clearcoat: 0.25, clearcoatRoughness: 0.3 }),
       fins: metal({ color: "#3a4853", roughness: 0.36 }),
       brass: metal({ color: "#ffb347", roughness: 0.28, emissive: "#7a4300", emissiveIntensity: 0.3 }),
