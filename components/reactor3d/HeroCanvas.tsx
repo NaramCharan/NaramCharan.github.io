@@ -149,7 +149,7 @@ const Stage = memo(function Stage({
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
 
-      <Warm draw composer={composer} onWarm={onWarm}>
+      <Warm composer={composer} onWarm={onWarm}>
         {/* Studio softboxes: long strips give turned metal its sweeping highlights. */}
         <Environment resolution={512} frames={1}>
           <Lightformer intensity={5} color="#f4fbff" position={[-1.5, 5, 4]} rotation-x={Math.PI / 3} scale={[9, 1.1, 1]} />

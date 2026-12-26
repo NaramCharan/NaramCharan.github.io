@@ -106,7 +106,7 @@ export default function OriginHelmetCanvas({
           <directionalLight position={[3.4, 1.4, -3.0]} intensity={2.6} color="#ffad7a" />
           <Suspense fallback={null}>
             <HelmetGLB />
-            <Warm draw onWarm={() => setWarm(true)}>
+            <Warm onWarm={() => setWarm(true)}>
               <Environment resolution={128} frames={1}>
                 <Lightformer form="rect" intensity={2.2} color="#ffffff" position={[-1.5, 3.5, 3]} scale={[5, 1.6, 1]} rotation-x={Math.PI / 2.6} />
                 <Lightformer form="rect" intensity={1.1} color="#ffd9b0" position={[-4, 0.5, 1]} scale={[2, 5, 1]} rotation-y={Math.PI / 2} />

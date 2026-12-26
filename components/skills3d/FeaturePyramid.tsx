@@ -80,19 +80,17 @@ function windowGlass(plateIndex: number) {
 
 function build() {
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const bolt = screw(0.024);
   return {
     plates: PLATES.map(({ half, depth, slabs }, i) => {
       const inset = half - RIM / 2;
+      const slab = bezel(half * 2, half * 2, RIM, depth / slabs - GAP, 0.07, 0.012);
       return {
-        frame: weld(
-          ...Array.from({ length: slabs }, (_, k) =>
-            bezel(half * 2, half * 2, RIM, depth / slabs - GAP, 0.07, 0.012).translate(0, 0, ((k + 0.5) / slabs - 0.5) * depth),
-          ),
-        ),
+        frame: weld(...Array.from({ length: slabs }, (_, k) => slab.clone().translate(0, 0, ((k + 0.5) / slabs - 0.5) * depth))),
         // fills the plate behind its windows, so it shows only in the gaps between slabs
         core: plate(half * 2 - 0.034, half * 2 - 0.034, depth - 0.09, 0.06, 0.004).translate(0, 0, -0.03),
         back: plate((half - 0.03) * 2, (half - 0.03) * 2, 0.03, 0.05, 0.004).translate(0, 0, depth / 2 - 0.066),
-        bolts: weld(...corners.map(([x, y]) => screw(0.024).translate(x * inset, y * inset, depth / 2 + 0.005))),
+        bolts: weld(...corners.map(([x, y]) => bolt.clone().translate(x * inset, y * inset, depth / 2 + 0.005))),
         windows: windows(i).translate(0, 0, depth / 2 - 0.045),
         edge: rail((half - RIM) * 2, (half - RIM) * 2, 0.025, 0.0095).translate(0, 0, depth / 2 - 0.012),
       };
@@ -113,7 +111,7 @@ function build() {
       );
     }),
     cup: turnedFace([[0.0001, -0.08], [0.14, -0.08], [0.16, -0.06], [0.16, 0.025], [0.142, 0.043], [0.118, 0.043], [0.104, 0.02], [0.0001, 0.0]], 48),
-    bead: new THREE.SphereGeometry(0.096, 32, 20),
+    bead: new THREE.SphereGeometry(0.096, 24, 16),
     keel: block(0.05, 0.05, 1.5, 0.012),
   };
 }

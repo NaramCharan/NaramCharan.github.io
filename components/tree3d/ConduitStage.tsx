@@ -6,7 +6,8 @@ import { useStage } from "../three/useStage";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import { useLayout } from "./useLayout";
 
-const ConduitCanvas = dynamic(() => import("./ConduitCanvas"), { ssr: false });
+// If the download fails, the line drawing simply stays.
+const ConduitCanvas = dynamic(() => import("./ConduitCanvas").catch(() => ({ default: () => null })), { ssr: false });
 
 /**
  * Where the 3D conduit lives: a layer over the top of the tree, wider than the
@@ -24,7 +25,7 @@ export default function ConduitStage({ drawn, onDrawn }: { drawn: boolean; onDra
     <div
       ref={host}
       aria-hidden
-      className={`pointer-events-none absolute -inset-x-4 -bottom-20 -top-14 transition-opacity duration-500 sm:-inset-x-6 ${drawn ? "" : "opacity-0"}`}
+      className={`pointer-events-none absolute -inset-x-4 -bottom-12 -top-14 transition-opacity duration-500 sm:-inset-x-6 ${drawn ? "" : "opacity-0"}`}
     >
       {mounted && layout && <ConduitCanvas layout={layout} running={running} still={still} onDrawn={onDrawn} />}
     </div>

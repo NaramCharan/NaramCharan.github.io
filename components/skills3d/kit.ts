@@ -1,11 +1,15 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { skipDarkLights } from "../three/skipDarkLights";
 
 /**
  * Shared workshop for the skill emblems: the same metals, chamfers and gas
  * light as the hero's arc reactor, generated in code. Each emblem fits in a
  * sphere of about 1.2 units around the origin and faces +Z.
+ *
+ * Curves get just enough segments to stay within 0.2 of a pixel. More can't be
+ * seen, and edge smoothing shades every sliver of a triangle again.
  */
 
 export const TAU = Math.PI * 2;
@@ -55,9 +59,10 @@ const X = new THREE.Vector3(1, 0, 0);
 function soften(geo: THREE.BufferGeometry, crease = Math.cos(0.6)) {
   const at = geo.attributes.position;
   const faces: THREE.Vector3[] = [];
-  const touching = new Map<string, THREE.Vector3[]>();
+  const touching = new Map<number, THREE.Vector3[]>();
   const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  const key = (i: number) => [at.getX(i), at.getY(i), at.getZ(i)].map((v) => Math.round(v * 1e4)).join();
+  const whole = (v: number) => Math.round(v * 1e4) + 32768; // parts stay within ±3 units: 16 bits each
+  const key = (i: number) => (whole(at.getX(i)) * 65536 + whole(at.getY(i))) * 65536 + whole(at.getZ(i));
   for (let i = 0; i < at.count; i += 3) {
     [a, b, c].forEach((v, k) => v.fromBufferAttribute(at, i + k));
     const n = b.sub(a).cross(c.sub(a)).normalize().clone();
@@ -87,7 +92,7 @@ export const weld = (...parts: THREE.BufferGeometry[]) =>
  * Turned on a lathe round Y. Every profile step is its own band, so chamfers
  * stay crisp. Walk it from the bottom centre, out, up, and back in.
  */
-export function turned(profile: [r: number, y: number][], segments = 96) {
+export function turned(profile: [r: number, y: number][], segments = 72) {
   const bands = profile.slice(1).map((end, i) =>
     new THREE.LatheGeometry([new THREE.Vector2(...profile[i]), new THREE.Vector2(...end)], segments),
   );
@@ -104,11 +109,11 @@ export function turned(profile: [r: number, y: number][], segments = 96) {
 }
 
 /** The same, facing the viewer. */
-export const turnedFace = (profile: [r: number, z: number][], segments = 72) =>
+export const turnedFace = (profile: [r: number, z: number][], segments = 48) =>
   turned(profile, segments).rotateX(Math.PI / 2);
 
 /** Cut from plate and chamfered. Centred in z, smooth round curves, crisp at the chamfer. */
-export function cut(shape: THREE.Shape, depth: number, chamfer: number, curveSegments = 14) {
+export function cut(shape: THREE.Shape, depth: number, chamfer: number, curveSegments = 6) {
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: depth - chamfer * 2,
     bevelEnabled: true,
@@ -162,9 +167,9 @@ export function screw(radius: number, depth = 0.04) {
 
 /** A gas tube bent into a rounded rectangle. */
 export function rail(w: number, h: number, r: number, thickness: number) {
-  const points = roundedRect(new THREE.Path(), w, h, r).getSpacedPoints(160).slice(0, -1);
+  const points = roundedRect(new THREE.Path(), w, h, r).getSpacedPoints(120).slice(0, -1);
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, 0)), true);
-  return new THREE.TubeGeometry(curve, 320, thickness, 8, true);
+  return new THREE.TubeGeometry(curve, 160, thickness, 6, true);
 }
 
 /** Straight rod from a to b; its uv.y runs 0..1 along the way. */
@@ -243,7 +248,7 @@ export const GOLD = "#ffa52e";
 
 export function buildMetals() {
   const metal = (o: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ metalness: 1, ...o });
-  return {
+  return skipDarkLights({
     casing: metal({ color: "#5b6b78", roughness: 0.34, anisotropy: 0.7, clearcoat: 0.3, clearcoatRoughness: 0.3 }),
     steel: metal({ color: "#a9b9c4", roughness: 0.26, anisotropy: 0.6 }),
     frame: metal({ color: "#8094a2", roughness: 0.25, anisotropy: 0.5, clearcoat: 0.4, clearcoatRoughness: 0.2 }),
@@ -262,7 +267,7 @@ export function buildMetals() {
       opacity: 0.11,
       depthWrite: false,
     }),
-  };
+  });
 }
 export type Metals = ReturnType<typeof buildMetals>;
 

@@ -12,7 +12,8 @@ import SectionHeading from "./SectionHeading";
 import { SystemIcon } from "./SystemIcons";
 import SkillsBackdrop from "./SkillsWorld";
 
-const EmblemStage = dynamic(() => import("./skills3d/EmblemStage"), { ssr: false });
+// If the download fails, the flat icons simply stay.
+const EmblemStage = dynamic(() => import("./skills3d/EmblemStage").catch(() => ({ default: () => null })), { ssr: false });
 
 /**
  * A system comes online: the card surfaces from the star field, its emblem

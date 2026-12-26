@@ -7,7 +7,7 @@ export const PX = 100;
 
 type Point = { x: number; y: number };
 export type Layout = {
-  /** The canvas: its size, and where its top edge sits. x = 0 is its centre. */
+  /** The canvas: only as wide as the machine and its glow. x = 0 is its centre, y = 0 its top edge. */
   width: number;
   height: number;
   /** Centre and size of the plate behind the root label. */
@@ -51,13 +51,15 @@ export function useLayout(host: RefObject<HTMLElement | null>) {
       const r = at(root);
       const h = at(hub);
       const ports = heads.map(at).map(({ x, y }) => ({ x, y }));
+      // Stacked branches: only the first header is under the conduit.
+      const docks = ports.every((p) => p.y === ports[0].y) ? ports : ports.slice(0, 1);
+      const half = Math.max(2.7, ...docks.map((p) => Math.abs(p.x))) + 1.36; // the light has faded out by then
       const next: Layout = {
-        width: frame.w / PX,
+        width: Math.min(frame.w, 2 * Math.round(half * PX)) / PX,
         height: frame.h / PX,
         root: { ...r, y: r.y - r.h / 2 },
         hub: { x: h.x, y: h.y - h.h / 2, r: h.w / 2 },
-        // Stacked branches: only the first header is under the conduit.
-        ports: ports.every((p) => p.y === ports[0].y) ? ports : ports.slice(0, 1),
+        ports: docks,
       };
       setLayout((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
     };

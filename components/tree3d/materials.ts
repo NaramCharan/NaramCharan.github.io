@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildMaterials, type Glow } from "../reactor3d/parts";
+import { skipDarkLights } from "../three/skipDarkLights";
 
 /**
  * Metals, copper and lamp glows come from the hero reactor, so the two
@@ -146,8 +147,10 @@ export function buildConduitMaterials() {
     (m.uniforms as unknown as Record<string, { value: THREE.Color }>).uHot.value.set(hot);
     return m;
   };
-  return {
+  return skipDarkLights({
     casing, steel, floor, dark, black, frame, copper, brass, core: core as unknown as Glow & { uniforms: { uTime: { value: number } } }, railGlow,
+    /** three.js gives the shadow pass a part's `map`, which is a shader of its own: named here, Warm finds it. */
+    frameShadow: new THREE.MeshDepthMaterial({ map: frame.map }),
     rootLamp: lamp(CYAN),
     hubLeft: lamp(CYAN),
     hubRight: lamp(GOLD),
@@ -161,5 +164,5 @@ export function buildConduitMaterials() {
     smoke: new THREE.MeshBasicMaterial({ color: "#03090f", transparent: true, opacity: 0.62, side: THREE.BackSide, depthWrite: false }),
     /** The outer wall of a tube. Black, so all it gives back is reflections. */
     glass: new THREE.MeshPhysicalMaterial({ color: "#000", metalness: 0, roughness: 0.06, ior: 1.6, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.5, ...ADD_LIGHT }),
-  };
+  });
 }

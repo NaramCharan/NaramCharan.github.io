@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import IntroDashboard from "@/components/IntroDashboard";
 import Navbar from "@/components/Navbar";
+import PauseOffScreen from "@/components/PauseOffScreen";
 import DossierHologram from "@/components/DossierHologram";
 import Projects from "@/components/Projects";
 import Skills from "@/components/Skills";
@@ -28,6 +29,7 @@ export default function Home() {
         <HowIThink />
         <Contact />
       </main>
+      <PauseOffScreen />
       {/* Projected by the navbar's RESUME button */}
       <DossierHologram />
     </>

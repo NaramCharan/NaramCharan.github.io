@@ -46,17 +46,18 @@ function build() {
     };
     return {
       tube: rod(a, b, 0.038),
-      glass: rod(a, b, 0.055, 20),
+      glass: rod(a, b, 0.055),
       ferrules: weld(sleeve(a, 1), sleeve(b, -1), cap(a, 1), cap(b, -1)),
     };
   });
+  const bolt = screw(0.055, 0.06);
   return {
     housing,
-    ring: new THREE.TorusGeometry(0.66, 0.05, 12, 72),
-    bulb: new THREE.SphereGeometry(0.27, 32, 24),
-    lens: new THREE.SphereGeometry(0.62, 40, 16, 0, TAU, 0, Math.PI * 0.34).rotateX(Math.PI / 2).translate(0, 0, -0.24),
+    ring: new THREE.TorusGeometry(0.66, 0.05, 8, 44),
+    bulb: new THREE.SphereGeometry(0.27, 20, 14),
+    lens: new THREE.SphereGeometry(0.62, 32, 10, 0, TAU, 0, Math.PI * 0.34).rotateX(Math.PI / 2).translate(0, 0, -0.24),
     screws: weld(
-      ...Array.from({ length: 6 }, (_, i) => screw(0.055, 0.06).translate(0.855, 0, 0.23).rotateZ(((i + 0.5) / 6) * TAU)),
+      ...Array.from({ length: 6 }, (_, i) => bolt.clone().translate(0.855, 0, 0.23).rotateZ(((i + 0.5) / 6) * TAU)),
     ),
     branches,
   };

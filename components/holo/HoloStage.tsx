@@ -335,7 +335,7 @@ export default function HoloStage({
         <Bloom intensity={0.7} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.6} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
-      <Warm draw composer={composer} onWarm={() => setWarm(true)}>
+      <Warm composer={composer} onWarm={() => setWarm(true)}>
         <Environment resolution={256} frames={1}>
           <Lightformer intensity={4} color="#f4fbff" position={[-2, 6, 4]} rotation-x={Math.PI / 3} scale={[9, 1.6, 1]} />
           <Lightformer intensity={1.8} color="#dff6ff" position={[-7, 2, 2]} rotation-y={Math.PI / 2.4} scale={[2, 7, 1]} />

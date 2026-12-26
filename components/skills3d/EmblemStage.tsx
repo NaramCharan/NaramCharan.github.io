@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import {
@@ -14,6 +14,7 @@ import {
   ToneMappingMode,
 } from "postprocessing";
 import * as THREE from "three";
+import Warm from "../three/Warm";
 import WatchFrameRate from "../three/WatchFrameRate";
 import Database from "./Database";
 import DecisionTree from "./DecisionTree";
@@ -70,6 +71,40 @@ const WALLS = {
     }`,
 };
 
+/**
+ * The reactor's studio: long softboxes give machined metal its sweeping
+ * highlights. Warm compiles the softboxes; the walls have a shader of their
+ * own, so they go first (a layout effect runs before Warm's).
+ */
+function Studio({ composer, onWarm }: { composer: RefObject<EffectComposer | null>; onWarm: () => void }) {
+  const { gl, camera } = useThree();
+  const walls = useMemo(() => new THREE.ShaderMaterial(WALLS), []);
+  useLayoutEffect(() => {
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    gl.setRenderTarget(target);
+    gl.compile(new THREE.Mesh(new THREE.PlaneGeometry(), walls), camera);
+    gl.setRenderTarget(null);
+    target.dispose();
+    return () => walls.dispose();
+  }, [gl, camera, walls]);
+  return (
+    <Warm composer={composer} onWarm={onWarm}>
+      <Environment resolution={256} frames={1}>
+        <mesh scale={30} renderOrder={-1} material={walls}>
+          <sphereGeometry args={[1, 32, 24]} />
+        </mesh>
+        <Lightformer intensity={5} color="#f4fbff" position={[-1.5, 5, 4]} rotation-x={Math.PI / 3} scale={[9, 1.1, 1]} />
+        <Lightformer intensity={2.6} color="#dff6ff" position={[-6, 0, 3.4]} rotation-y={Math.PI / 2.4} scale={[2.2, 9, 1]} />
+        <Lightformer intensity={2.8} color="#37cfe8" position={[6, 0, 3]} rotation-y={-Math.PI / 2.4} scale={[1.6, 6, 1]} />
+        <Lightformer intensity={2} color="#ffb765" position={[-3, -5, 3]} rotation-x={-Math.PI / 3} scale={[5, 1, 1]} />
+        {/* Faces turned to you: a dim wall with a soft window in its upper left. */}
+        <Lightformer intensity={0.7} color="#b9dbe8" position={[0, 1.5, 10]} scale={[14, 8, 1]} />
+        <Lightformer intensity={1.9} color="#eaf6ff" position={[-3, 3.4, 8]} scale={[6, 3.4, 1]} target={[0, 0, 0]} />
+      </Environment>
+    </Warm>
+  );
+}
+
 type View = {
   slot: Slot;
   emblem: HTMLElement;
@@ -93,8 +128,28 @@ const EMBLEMS = [
   { kind: "engine", Parts: Terminal },
 ] as const;
 
-function Emblems({ grid, reduced }: { grid: HTMLElement; reduced: boolean }) {
+function Emblems({
+  grid,
+  reduced,
+  composerRef,
+  warm,
+  children,
+}: {
+  grid: HTMLElement;
+  reduced: boolean;
+  composerRef: RefObject<EffectComposer | null>;
+  warm: boolean;
+  /** What needs all four emblems in the scene. */
+  children: ReactNode;
+}) {
   const { gl, scene, camera, size, viewport, invalidate } = useThree();
+  const [built, setBuilt] = useState(0);
+  // One emblem per task: cutting all that metal in one go would hold up the scroll.
+  useEffect(() => {
+    if (built === EMBLEMS.length) return;
+    const next = setTimeout(() => setBuilt(built + 1));
+    return () => clearTimeout(next);
+  }, [built]);
   const metals = useMemo(() => buildMetals(), []);
   useEffect(() => () => scrap(metals), [metals]);
   const slots = useMemo(() => EMBLEMS.map((e) => createSlot(e.kind)), []);
@@ -102,7 +157,6 @@ function Emblems({ grid, reduced }: { grid: HTMLElement; reduced: boolean }) {
   const cyan = useRef<THREE.PointLight>(null);
   const gold = useRef<THREE.PointLight>(null);
   const views = useRef<View[]>([]);
-  const composer = useRef<EffectComposer>(null);
   const lost = useRef(false);
 
   /* ── connect to the cards ── */
@@ -165,18 +219,18 @@ function Emblems({ grid, reduced }: { grid: HTMLElement; reduced: boolean }) {
     );
     finish.dithering = true;
     c.addPass(finish);
-    composer.current = c;
+    composerRef.current = c;
     return () => {
       c.dispose();
-      composer.current = null;
+      composerRef.current = null;
     };
-  }, [gl, scene, camera]);
+  }, [gl, scene, camera, composerRef]);
 
   useEffect(() => {
-    composer.current?.setSize(size.width, size.height);
+    composerRef.current?.setSize(size.width, size.height);
     views.current.forEach((v) => (v.drawn = false));
     invalidate();
-  }, [size, viewport.dpr, reduced, invalidate]);
+  }, [size, viewport.dpr, reduced, warm, composerRef, invalidate]);
 
   /* ── move: runs before the parts read their slot ── */
   useFrame((state, delta) => {
@@ -209,11 +263,11 @@ function Emblems({ grid, reduced }: { grid: HTMLElement; reduced: boolean }) {
   /* ── draw each emblem on screen, one after another ── */
   const frame = useRef(0);
   useFrame((_, delta) => {
-    const c = composer.current;
+    const c = composerRef.current;
     if (!c || lost.current) return;
     frame.current++;
     const source = gl.domElement;
-    // Off-screen emblems are drawn once, one a frame, so their shaders are ready before they arrive.
+    // Off-screen emblems are drawn once, one a frame, so they arrive in their card instead of fading in over the flat icon.
     const early = views.current.find((v) => !v.drawn && !v.onScreen);
     views.current.forEach((v) => {
       if (!v.onScreen && v !== early && !(reduced && !v.drawn)) return;
@@ -247,11 +301,12 @@ function Emblems({ grid, reduced }: { grid: HTMLElement; reduced: boolean }) {
     <>
       <pointLight ref={cyan} color="#58dff5" distance={4} intensity={0} />
       <pointLight ref={gold} color="#ffab45" distance={3} intensity={0} />
-      {EMBLEMS.map(({ kind, Parts }, i) => (
+      {EMBLEMS.slice(0, built).map(({ kind, Parts }, i) => (
         <group key={kind} ref={(g) => void (poses.current[i] = g)}>
           <Parts slot={slots[i]} metals={metals} />
         </group>
       ))}
+      {built === EMBLEMS.length && children}
     </>
   );
 }
@@ -270,6 +325,8 @@ export default function EmblemStage({
   visible: boolean;
   reduced: boolean;
 }) {
+  const composer = useRef<EffectComposer>(null);
+  const [warm, setWarm] = useState(false);
   const [host, setHost] = useState<{ grid: HTMLElement; tile: number }>();
   // Drawn larger than shown, so chamfers stay clean; a GPU that can't hold its frame rate steps down.
   const [scale, setScale] = useState(() => Math.min(window.devicePixelRatio * 1.5, 2.5));
@@ -289,7 +346,7 @@ export default function EmblemStage({
     <div className="invisible absolute left-0 top-0" style={{ width: host.tile, height: host.tile }}>
       <Canvas
         flat
-        frameloop={visible && !reduced ? "always" : "demand"}
+        frameloop={!warm ? "never" : visible && !reduced ? "always" : "demand"}
         dpr={scale}
         shadows="percentage"
         camera={{ fov: FOV, near: 1, far: 20, position: [0, 0, REACH / Math.tan((FOV / 2) * (Math.PI / 180))] }}
@@ -311,21 +368,9 @@ export default function EmblemStage({
         </directionalLight>
         <directionalLight position={[5, -1.5, 3]} intensity={0.8} color="#58c7de" />
         <directionalLight position={[-2, -5, -5]} intensity={1.2} color="#3fa6bd" />
-        {/* The reactor's studio: long softboxes give machined metal its sweeping highlights. */}
-        <Environment resolution={256} frames={1}>
-          <mesh scale={30} renderOrder={-1}>
-            <sphereGeometry args={[1, 32, 24]} />
-            <shaderMaterial args={[WALLS]} />
-          </mesh>
-          <Lightformer intensity={5} color="#f4fbff" position={[-1.5, 5, 4]} rotation-x={Math.PI / 3} scale={[9, 1.1, 1]} />
-          <Lightformer intensity={2.6} color="#dff6ff" position={[-6, 0, 3.4]} rotation-y={Math.PI / 2.4} scale={[2.2, 9, 1]} />
-          <Lightformer intensity={2.8} color="#37cfe8" position={[6, 0, 3]} rotation-y={-Math.PI / 2.4} scale={[1.6, 6, 1]} />
-          <Lightformer intensity={2} color="#ffb765" position={[-3, -5, 3]} rotation-x={-Math.PI / 3} scale={[5, 1, 1]} />
-          {/* Faces turned to you: a dim wall with a soft window in its upper left. */}
-          <Lightformer intensity={0.7} color="#b9dbe8" position={[0, 1.5, 10]} scale={[14, 8, 1]} />
-          <Lightformer intensity={1.9} color="#eaf6ff" position={[-3, 3.4, 8]} scale={[6, 3.4, 1]} target={[0, 0, 0]} />
-        </Environment>
-        <Emblems grid={host.grid} reduced={reduced} />
+        <Emblems grid={host.grid} reduced={reduced} composerRef={composer} warm={warm}>
+          <Studio composer={composer} onWarm={() => setWarm(true)} />
+        </Emblems>
       </Canvas>
     </div>
   );

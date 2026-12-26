@@ -29,17 +29,17 @@ function build() {
       [0.0001, -h], [R - 0.07, -h], [R - 0.02, -h + 0.045], [R, -h + 0.05], [R, -0.075], [R - 0.012, -0.065], [R - 0.04, -0.06],
       [R - 0.04, 0.06], [R - 0.012, 0.065], [R, 0.075], [R, h - 0.05], [R - 0.045, h],
       [R - 0.17, h], [R - 0.185, h - 0.03], [R - 0.225, h - 0.03], [R - 0.24, h], [0.44, h], [0.42, h - 0.025], [0.0001, h - 0.035],
-    ], 160),
-    channel: new THREE.TorusGeometry(R - 0.205, 0.017, 10, 128).rotateX(Math.PI / 2).translate(0, h - 0.012, 0),
-    hub: turned([[0.34, h - 0.03], [0.34, h + 0.02], [0.315, h + 0.045], [0.24, h + 0.045], [0.225, h + 0.025], [0.12, h + 0.025], [0.11, h + 0.05], [0.0001, h + 0.055]], 72),
-    hubRing: new THREE.TorusGeometry(0.232, 0.016, 10, 72).rotateX(Math.PI / 2).translate(0, h + 0.043, 0),
+    ], 80),
+    channel: new THREE.TorusGeometry(R - 0.205, 0.017, 8, 72).rotateX(Math.PI / 2).translate(0, h - 0.012, 0),
+    hub: turned([[0.34, h - 0.03], [0.34, h + 0.02], [0.315, h + 0.045], [0.24, h + 0.045], [0.225, h + 0.025], [0.12, h + 0.025], [0.11, h + 0.05], [0.0001, h + 0.055]], 44),
+    hubRing: new THREE.TorusGeometry(0.232, 0.016, 8, 40).rotateX(Math.PI / 2).translate(0, h + 0.043, 0),
     screws: around(screw(0.026).rotateX(-Math.PI / 2), 8, (g) => g.translate(0.565, h + 0.004, 0)),
     // small lights set into the groove round the drum
-    leds: around(new THREE.CapsuleGeometry(0.02, 0.045, 4, 10).rotateX(Math.PI / 2).deleteAttribute("uv"), LEDS, (g) => g.translate(R - 0.032, 0, 0)),
+    leds: around(new THREE.CapsuleGeometry(0.02, 0.045, 3, 8).rotateX(Math.PI / 2).deleteAttribute("uv"), LEDS, (g) => g.translate(R - 0.032, 0, 0)),
     fins: around(block(0.03, 0.09, 0.02, 0.006), LEDS, (g) => g.translate(R - 0.034, 0, 0).rotateY(TAU / LEDS / 2)),
     // what burns between the drums
-    light: new THREE.CylinderGeometry(R - 0.2, R - 0.2, PITCH - HEIGHT + 0.02, 96, 1, true),
-    pool: new THREE.RingGeometry(0.4, R - 0.03, 96, 1).rotateX(-Math.PI / 2),
+    light: new THREE.CylinderGeometry(R - 0.2, R - 0.2, PITCH - HEIGHT + 0.02, 72, 1, true),
+    pool: new THREE.RingGeometry(0.4, R - 0.03, 80, 1).rotateX(-Math.PI / 2),
     posts: around(new THREE.CylinderGeometry(0.035, 0.035, PITCH * 2, 16).toNonIndexed(), 3, (g) => g.translate(0.8, 0, 0)),
   };
 }

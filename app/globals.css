@@ -262,7 +262,7 @@ h1 { letter-spacing: -0.035em; }
 }
 .animate-dash-flow { animation: dash-flow 1.2s linear infinite; }
 
-/* Hero phase rail — the canvas ScrollTrigger stamps data-seg + --p on the
+/* Hero phase rail — IntroDashboard's ScrollTrigger stamps data-seg + --p on the
    #top track; pure CSS lights the active phase and scrubs the bar, so the
    rail never needs its own JS. Fades in as the scroll hint fades out, and
    back out just before the CTAs land (both edges keyed to --p; opacity
@@ -512,8 +512,8 @@ svg[data-assembling="true"] .ar-part {
 
 /* ── Skills world (components/SkillsWorld.tsx) ──
    A scroll-linked star field + grid floor that the skill cards
-   live inside. --sw-s (section scroll 0..1) is written by ScrollTrigger on
-   .sw-world; nothing here animates on a timer. */
+   live inside. SkillsWorld moves the floor's background with the scroll;
+   nothing here animates on a timer. */
 .sw-world {
   background: #03060c;
   isolation: isolate;
@@ -545,7 +545,6 @@ svg[data-assembling="true"] .ar-part {
     linear-gradient(rgba(34, 211, 238, 0.4) 1px, transparent 1px),
     linear-gradient(90deg, rgba(34, 211, 238, 0.4) 1px, transparent 1px);
   background-size: 64px 64px;
-  background-position: 0 calc(var(--sw-s, 0) * 1800px);
   transform: perspective(420px) rotateX(70deg);
   transform-origin: 50% 100%;
   -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 80%);
@@ -554,9 +553,6 @@ svg[data-assembling="true"] .ar-part {
 }
 /* cards surface out of the depth of the world */
 .sw-grid { perspective: 1400px; }
-@media (prefers-reduced-motion: reduce) {
-  .sw-floor { background-position: 0 0; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .hud-panel:hover .hud-ring { animation: none; }

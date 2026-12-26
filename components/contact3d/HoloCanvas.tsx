@@ -165,7 +165,7 @@ const Stage = memo(function Stage({
     live.current = true;
     return () => void (live.current = false);
   }, []);
-  const compiled = () => void firstDraws(get(), show, () => live.current).then((done) => done && onWarm());
+  const compiled = () => firstDraws(get(), show, () => live.current).then((done) => done && onWarm());
   return (
     <>
       {/* Key light from behind, over the terminal's shoulder: at this angle the
@@ -192,7 +192,7 @@ const Stage = memo(function Stage({
         <Bloom intensity={0.6} luminanceThreshold={1} luminanceSmoothing={0.3} mipmapBlur radius={0.62} />
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       </EffectComposer>
-      <Warm composer={composer} onWarm={compiled}>
+      <Warm draw={false} composer={composer} onWarm={compiled}>
         <Environment resolution={512} frames={1}>
           {/* The rings' flat faces mirror a narrow patch of sky behind them. Two slanted
               strips cross it, so light lies across the disc in diagonal bands. */}

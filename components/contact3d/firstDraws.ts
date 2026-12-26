@@ -22,8 +22,8 @@ function idle(gl: THREE.WebGLRenderer) {
  * second. So before anything is shown, whole frames are drawn with the parts
  * of one shader at a time, waiting for the GPU in between. Needs
  * `frameloop="never"`; resolves to false if `live` turned false on the way.
- * Warm can do this for other stages (`draw`); this one also has a mirror, and
- * parts to join first.
+ * Warm does this for the other stages; this one also has a mirror, and parts
+ * to join first.
  */
 export async function firstDraws({ gl, scene, advance }: RootState, show: Show, live: () => boolean) {
   await idle(gl);

@@ -388,7 +388,7 @@ export default function MLTree() {
               a single spine, and the fork only appears once there really are two
               columns to fork into. */}
           <div className="relative h-48 lg:h-60">
-            <div aria-hidden className={`transition-opacity duration-500 ${drawn ? "opacity-0" : ""}`}>
+            <div aria-hidden className={`transition-[opacity,visibility] duration-500 ${drawn ? "invisible opacity-0" : ""}`}>
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full lg:hidden">
                 <path className="ml-trunk-line" d="M50 0 V100" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.65" vectorEffect="non-scaling-stroke" />
                 <path className="ml-signal" d="M50 0 V100" vectorEffect="non-scaling-stroke" />

@@ -37,6 +37,7 @@ function chevron() {
 }
 
 function build() {
+  const bolt = screw(0.034);
   return {
     base: plate(W, H, 0.2, 0.2, 0.03),
     frame: bezel(W, H, 0.13, 0.12, 0.2, 0.026).translate(0, 0, 0.12),
@@ -49,7 +50,7 @@ function build() {
     ),
     rail: rail(W - 0.29, H - 0.29, 0.1, 0.012),
     bolts: weld(
-      ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => screw(0.034).translate(x * (W / 2 - 0.085), y * (H / 2 - 0.085), 0.185)),
+      ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => bolt.clone().translate(x * (W / 2 - 0.085), y * (H / 2 - 0.085), 0.185)),
     ),
     chevron: cut(chevron(), 0.2, 0.034),
     cursor: cut(roundedRect(new THREE.Shape(), CURSOR.w, CURSOR.h, 0.03), 0.1, 0.02),

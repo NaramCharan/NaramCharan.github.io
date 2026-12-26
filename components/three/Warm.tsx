@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { useThree } from "@react-three/fiber";
 import { Effect, KawaseBlurPass, Pass, ToneMappingEffect, type EffectComposer } from "postprocessing";
 import * as THREE from "three";
+import { takeTurn } from "./turns";
 
 /** Parts of three's PMREMGenerator that have no public way to compile early. */
 type Prefilter = THREE.PMREMGenerator & {
@@ -95,7 +96,7 @@ async function firstDraws(gl: THREE.WebGLRenderer, scene: THREE.Scene, render: (
  * Compiles every shader of a canvas in the background before its first frame.
  * three.js otherwise compiles each one the moment it is first drawn and stops
  * the whole page to wait for it: on a first visit that froze the page for up
- * to two seconds a section. Keep `frameloop="never"` until `onWarm`.
+ * to two seconds a section. Then draws each kind of part once, unseen. Keep `frameloop="never"` until `onWarm`.
  *
  * Put it last in the canvas. The `<Environment>` goes inside, because it
  * draws as soon as it mounts.
@@ -103,18 +104,27 @@ async function firstDraws(gl: THREE.WebGLRenderer, scene: THREE.Scene, render: (
 export default function Warm({
   composer,
   onWarm,
-  draw,
+  draw = true,
   children,
 }: {
   composer?: RefObject<EffectComposer | null>;
+  /** Off for a stage that sees to its own first draws. */
   draw?: boolean;
-  onWarm: () => void;
+  /** The next stage's turn comes when this is done. */
+  onWarm: () => unknown;
   children?: ReactNode;
 }) {
   const { gl, scene, camera, size, viewport } = useThree();
   const [studio, setStudio] = useState(false);
   const done = useRef(onWarm);
   useEffect(() => void (done.current = onWarm));
+
+  const [turn, setTurn] = useState(false);
+  const leave = useRef(() => {});
+  useEffect(() => {
+    leave.current = takeTurn(gl.domElement, () => setTurn(true));
+    return () => leave.current();
+  }, [gl]);
 
   // The composer follows the canvas's size but not its sharpness, so a lower dpr would save nothing.
   useEffect(() => {
@@ -124,6 +134,7 @@ export default function Warm({
   }, [composer, size, viewport.dpr]);
 
   useEffect(() => {
+    if (!turn) return;
     let live = true;
     const junk: { dispose: () => void }[] = [];
     const ready = () =>
@@ -204,13 +215,14 @@ export default function Warm({
           introduce(gl);
           return draw ? firstDraws(gl, scene, () => (composer?.current ? composer.current.render(0) : gl.render(scene, camera)), () => live) : undefined;
         })
-        .then(() => live && done.current());
+        .then(() => live && done.current())
+        .then(() => live && leave.current());
     }
     return () => {
       live = false;
       junk.forEach((j) => j.dispose());
     };
-  }, [gl, scene, camera, composer, draw, studio]);
+  }, [gl, scene, camera, composer, draw, turn, studio]);
 
   return studio ? children : null;
 }

@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/immutability -- R3F useFrame updates owned Three.js material instances outside React rendering. */
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame, type ThreeElements } from "@react-three/fiber";
 import * as THREE from "three";
 import Part from "./Part";
@@ -45,21 +45,39 @@ function useOwned<T extends object>(build: () => T, deps: unknown[]) {
   return made;
 }
 
-export default function Conduit({ layout }: { layout: Layout }) {
+const buildShared = () => ({ hub: hub(), neck: neck(), ferrule: ferrule(), clamp: clamp(), socket: socket(), igniter: winding(0.136, 0.26, 7, 0.0135) });
+
+/** Cut in two goes, a task each, so the scroll is never held up. `children` come once the machine stands. */
+export default function Conduit({ layout, children }: { layout: Layout; children: ReactNode }) {
+  const mat = useOwned(buildConduitMaterials, []);
+  const shared = useOwned(buildShared, []);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    const next = setTimeout(() => setCut(true));
+    return () => clearTimeout(next);
+  }, []);
+  if (!cut) return null;
+  return (
+    <>
+      <Machine layout={layout} mat={mat} shared={shared} />
+      {children}
+    </>
+  );
+}
+
+function Machine({ layout, mat, shared }: { layout: Layout; mat: ReturnType<typeof buildConduitMaterials>; shared: ReturnType<typeof buildShared> }) {
   const { root, hub: split, ports } = layout;
   const forked = ports.length > 1;
   const reach = Math.min(3.05, layout.width / 2 - 0.08); // half the vessel's length
   const wingLength = reach - root.w / 2 + 0.03;
 
-  const mat = useOwned(buildConduitMaterials, []);
-  const shared = useOwned(() => ({ hub: hub(), neck: neck(), ferrule: ferrule(), clamp: clamp(), socket: socket(), igniter: winding(0.136, 0.26, 7, 0.0135) }), []);
   const vessel = useOwned(() => ({ display: display(root.w, root.h), barrel: barrel(root.w / 2 - 0.02), wing: wing(wingLength) }), [root.w, root.h, wingLength]);
 
   const neckY = root.y - 0.44;
   const pipes = useOwned(() => {
     const glazed = (curve: Pipe, r: number, segments: number) => ({
-      gas: tube(curve, segments, r * 0.86, 32),
-      glass: tube(curve, segments, r, 32),
+      gas: tube(curve, segments, r * 0.86, 26),
+      glass: tube(curve, segments, r, 28),
     });
     const stem = new Pipe([[root.x, neckY - 0.1], [root.x, split.y + split.r]], 0, LINE_Z, LINE_Z);
     const arms = ports.map((port, i) => {
@@ -76,7 +94,7 @@ export default function Conduit({ layout }: { layout: Layout }) {
         curve,
         hue: i,
         port,
-        ...glazed(curve, TUBE, forked ? 150 : 40),
+        ...glazed(curve, TUBE, forked ? 80 : 16),
         gasMaterial: gas(hue, PATH.arm[0], PATH.arm[1], length, { color: CYAN.color, hot: CYAN.hot }),
         start: forked ? at(split.r * 0.19 + 0.02) : null,
         igniter: forked ? at(split.r * 0.19 + 0.27) : null,
@@ -85,7 +103,7 @@ export default function Conduit({ layout }: { layout: Layout }) {
       };
     });
     return {
-      stem: { ...glazed(stem, TUBE * 1.12, 24), gasMaterial: gas(CYAN, PATH.stem[0], PATH.stem[1], stem.getLength()) },
+      stem: { ...glazed(stem, TUBE * 1.12, 4), gasMaterial: gas(CYAN, PATH.stem[0], PATH.stem[1], stem.getLength()) },
       arms,
     };
   }, [forked, root.x, neckY, split.x, split.y, split.r, JSON.stringify(ports)]);
@@ -158,7 +176,7 @@ export default function Conduit({ layout }: { layout: Layout }) {
       {/* ── root vessel ── */}
       <group position={[root.x, root.y, 0]}>
         <Part at={[0, 0.3]} from={[0, 0, 2.4]} turn={[0.5, 0, 0]}>
-          <Solid geometry={vessel.display.frame} material={mat.frame} position-z={-0.03} />
+          <Solid geometry={vessel.display.frame} material={mat.frame} customDepthMaterial={mat.frameShadow} position-z={-0.03} />
           <mesh geometry={vessel.display.glass} material={mat.screen} position-z={-0.035} receiveShadow />
           <mesh geometry={vessel.display.line} material={mat.rootLamp} position-z={-0.012} />
           <Solid geometry={vessel.display.screws} material={mat.steel} position-z={0.05} />
@@ -263,7 +281,7 @@ export default function Conduit({ layout }: { layout: Layout }) {
               <mesh geometry={shared.socket.light} material={arm.hue ? mat.portRight : mat.portLeft} />
             </Part>
             <Part at={[0.62, 0.84]} from={[0, 0, 1.6]}>
-              <Solid geometry={shared.socket.rail} material={mat.frame} position-y={-0.03} />
+              <Solid geometry={shared.socket.rail} material={mat.frame} customDepthMaterial={mat.frameShadow} position-y={-0.03} />
               <Solid geometry={shared.socket.railScrews} material={mat.steel} position-y={-0.03} />
             </Part>
           </group>
