@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { skipDarkLights } from "../three/skipDarkLights";
 
 /**
  * Geometry and materials for the arc reactor. Everything is generated here:
@@ -189,79 +190,100 @@ function screw(radius: number) {
   return extrude(head, 0.04, radius * 0.16, 3);
 }
 
+/** How to make each part. */
+const PARTS = {
+  // Outer casing: chamfered rim, engraved face, a groove for the light line, inner lip.
+  bezel: () => turned([
+    [2.2, -0.18], [2.27, -0.14], [2.29, -0.08], [2.29, 0.05], [2.25, 0.11], [2.235, 0.115],
+    [2.225, 0.1], [2.215, 0.1], [2.205, 0.115], [2.085, 0.115], [2.075, 0.1], [2.065, 0.05],
+    [2.015, 0.05], [2.005, 0.1], [1.995, 0.11], [1.965, 0.11], [1.94, 0.085], [1.94, -0.18],
+  ], 256),
+  bezelFace: () => turned([[2.205, 0.117], [2.085, 0.117]], 256),
+  bezelLight: () => new THREE.TorusGeometry(2.04, 0.014, 10, 256),
+  screws: () => around(screw(0.036), 12, 2.145, 0.125),
+
+  // Rotating vane ring
+  vaneRing: () => turned([[1.925, -0.06], [1.925, 0.0], [1.915, 0.012], [1.825, 0.012], [1.815, 0.0], [1.815, -0.06]]),
+  vanes: () => around(new RoundedBoxGeometry(0.075, 0.034, 0.07, 2, 0.008), 72, 1.87, 0.03, (i) => i % 6 === 0),
+  vaneLights: () => around(new RoundedBoxGeometry(0.07, 0.022, 0.05, 2, 0.01), 12, 1.87, 0.03),
+
+  // Coil well: stepped wall, brushed floor, inner track
+  wall: () => turned([[1.82, 0.04], [1.81, 0.07], [1.775, 0.07], [1.755, 0.045], [1.755, -0.03], [1.735, -0.04], [1.72, -0.04], [1.72, -0.2]]),
+  floor: () => turned([[1.74, -0.2], [0.5, -0.2]]),
+  track: () => turned([
+    [1.1, -0.2], [1.1, 0.02], [1.085, 0.04], [1.045, 0.04], [1.035, 0.03], [1.035, 0.0], [1.005, 0.0],
+    [1.005, 0.03], [0.995, 0.04], [0.955, 0.04], [0.94, 0.02], [0.94, -0.06], [0.82, -0.06], [0.81, -0.08], [0.81, -0.2],
+  ]),
+  trackLight: () => new THREE.TorusGeometry(1.02, 0.013, 10, 200),
+  pins: () => around(new THREE.CylinderGeometry(0.016, 0.02, 0.07, 12).rotateX(Math.PI / 2), 36, 0.88, -0.03),
+
+  coil: () => coil(0.192, 15),
+  wideCoil: () => coil(0.3, 23),
+
+  tube: () => new THREE.CapsuleGeometry(0.024, 0.4, 8, 20).rotateZ(Math.PI / 2),
+  trough: () => new RoundedBoxGeometry(0.6, 0.12, 0.08, 3, 0.02),
+  ferrules: () => mergeGeometries(
+    [-1, 1].map((side) => new THREE.CylinderGeometry(0.037, 0.037, 0.075, 24).rotateZ(Math.PI / 2).translate(side * 0.235, 0, 0)),
+  )!,
+
+  // Gear collar and the polished dish the core sits in
+  collar: () => turned([
+    [0.66, -0.1], [0.66, 0.0], [0.645, 0.02], [0.6, 0.02], [0.59, 0.035], [0.55, 0.035], [0.535, 0.02], [0.535, -0.02],
+  ]),
+  teeth: () => around(new RoundedBoxGeometry(0.085, 0.07, 0.09, 2, 0.012), 24, 0.685, -0.045),
+  dish: () => turned([[0.535, -0.02], [0.5, -0.07], [0.42, -0.12], [0.3, -0.15], [0.0001, -0.16]]),
+  collarLight: () => new THREE.TorusGeometry(0.515, 0.011, 10, 120),
+
+  // Triangle: machined frame, a dark channel, and the gas tube lying in it
+  frame: () => triangleFrame(1.3, 0.96, 0.15, 0.028),
+  channel: () => triangleFrame(1.205, 1.055, 0.02, 0.006),
+  triTube: () => triangleTube(1.13, 0.027),
+  innerRail: () => triangleFrame(0.86, 0.8, 0.05, 0.01),
+  innerTube: () => triangleTube(0.75, 0.009, 0.07),
+
+  // Corner nodes
+  cup: () => turned([
+    [0.215, -0.1], [0.215, 0.03], [0.2, 0.05], [0.172, 0.05], [0.16, 0.035], [0.16, 0.01], [0.13, 0.0], [0.12, -0.02], [0.095, -0.04], [0.0001, -0.04],
+  ], 64),
+  cupLight: () => new THREE.TorusGeometry(0.145, 0.0125, 12, 72),
+  cupScrews: () => around(screw(0.013), 6, 0.187, 0.055),
+  bulb: () => new THREE.SphereGeometry(0.052, 32, 24),
+  lens: () => new THREE.SphereGeometry(0.125, 40, 20, 0, TAU, 0, Math.PI * 0.36).rotateX(Math.PI / 2).translate(0, 0, -0.05),
+
+  core: () => extrude(triangle(new THREE.Shape(), CORE_R, 0.07, true), 0.1, 0.022),
+  coreShell: () => extrude(triangle(new THREE.Shape(), 0.5, 0.08, true), 0.15, 0.03),
+
+  plasma: () => new THREE.RingGeometry(1.1, 1.73, 200, 1),
+  haze: () => new THREE.PlaneGeometry(5.6, 5.6),
+
+  // Assembly arms
+  drum: () => new THREE.CylinderGeometry(0.2, 0.22, 0.34, 40).rotateX(Math.PI / 2),
+  joint: () => turned([[0.11, -0.15], [0.11, 0.13], [0.095, 0.15], [0.078, 0.15], [0.07, 0.135], [0.052, 0.135], [0.044, 0.155], [0.0001, 0.162]], 48),
+  link: () => new RoundedBoxGeometry(1.0, 0.15, 0.17, 4, 0.04),
+  sleeve: () => new THREE.CylinderGeometry(0.052, 0.052, 0.95, 24).rotateZ(Math.PI / 2),
+  finger: () => new RoundedBoxGeometry(0.26, 0.05, 0.1, 3, 0.018),
+};
+
+type Geometry = { [K in keyof typeof PARTS]: ReturnType<(typeof PARTS)[K]> };
+// Kept once made: Contact shows the same machine in a second canvas.
+const made: Partial<Record<keyof Geometry, unknown>> = {};
+const names = Object.keys(PARTS) as (keyof Geometry)[];
+const make = (name: keyof Geometry) => (made[name] ??= PARTS[name]());
+
 export function buildGeometry() {
-  return {
-    // Outer casing: chamfered rim, engraved face, a groove for the light line, inner lip.
-    bezel: turned([
-      [2.2, -0.18], [2.27, -0.14], [2.29, -0.08], [2.29, 0.05], [2.25, 0.11], [2.235, 0.115],
-      [2.225, 0.1], [2.215, 0.1], [2.205, 0.115], [2.085, 0.115], [2.075, 0.1], [2.065, 0.05],
-      [2.015, 0.05], [2.005, 0.1], [1.995, 0.11], [1.965, 0.11], [1.94, 0.085], [1.94, -0.18],
-    ], 256),
-    bezelFace: turned([[2.205, 0.117], [2.085, 0.117]], 256),
-    bezelLight: new THREE.TorusGeometry(2.04, 0.014, 10, 256),
-    screws: around(screw(0.036), 12, 2.145, 0.125),
+  names.forEach(make);
+  return made as Geometry;
+}
 
-    // Rotating vane ring
-    vaneRing: turned([[1.925, -0.06], [1.925, 0.0], [1.915, 0.012], [1.825, 0.012], [1.815, 0.0], [1.815, -0.06]]),
-    vanes: around(new RoundedBoxGeometry(0.075, 0.034, 0.07, 2, 0.008), 72, 1.87, 0.03, (i) => i % 6 === 0),
-    vaneLights: around(new RoundedBoxGeometry(0.07, 0.022, 0.05, 2, 0.01), 12, 1.87, 0.03),
-
-    // Coil well: stepped wall, brushed floor, inner track
-    wall: turned([[1.82, 0.04], [1.81, 0.07], [1.775, 0.07], [1.755, 0.045], [1.755, -0.03], [1.735, -0.04], [1.72, -0.04], [1.72, -0.2]]),
-    floor: turned([[1.74, -0.2], [0.5, -0.2]]),
-    track: turned([
-      [1.1, -0.2], [1.1, 0.02], [1.085, 0.04], [1.045, 0.04], [1.035, 0.03], [1.035, 0.0], [1.005, 0.0],
-      [1.005, 0.03], [0.995, 0.04], [0.955, 0.04], [0.94, 0.02], [0.94, -0.06], [0.82, -0.06], [0.81, -0.08], [0.81, -0.2],
-    ]),
-    trackLight: new THREE.TorusGeometry(1.02, 0.013, 10, 200),
-    pins: around(new THREE.CylinderGeometry(0.016, 0.02, 0.07, 12).rotateX(Math.PI / 2), 36, 0.88, -0.03),
-
-    coil: coil(0.192, 15),
-    wideCoil: coil(0.3, 23),
-
-    tube: new THREE.CapsuleGeometry(0.024, 0.4, 8, 20).rotateZ(Math.PI / 2),
-    trough: new RoundedBoxGeometry(0.6, 0.12, 0.08, 3, 0.02),
-    ferrules: mergeGeometries(
-      [-1, 1].map((side) => new THREE.CylinderGeometry(0.037, 0.037, 0.075, 24).rotateZ(Math.PI / 2).translate(side * 0.235, 0, 0)),
-    )!,
-
-    // Gear collar and the polished dish the core sits in
-    collar: turned([
-      [0.66, -0.1], [0.66, 0.0], [0.645, 0.02], [0.6, 0.02], [0.59, 0.035], [0.55, 0.035], [0.535, 0.02], [0.535, -0.02],
-    ]),
-    teeth: around(new RoundedBoxGeometry(0.085, 0.07, 0.09, 2, 0.012), 24, 0.685, -0.045),
-    dish: turned([[0.535, -0.02], [0.5, -0.07], [0.42, -0.12], [0.3, -0.15], [0.0001, -0.16]]),
-    collarLight: new THREE.TorusGeometry(0.515, 0.011, 10, 120),
-
-    // Triangle: machined frame, a dark channel, and the gas tube lying in it
-    frame: triangleFrame(1.3, 0.96, 0.15, 0.028),
-    channel: triangleFrame(1.205, 1.055, 0.02, 0.006),
-    triTube: triangleTube(1.13, 0.027),
-    innerRail: triangleFrame(0.86, 0.8, 0.05, 0.01),
-    innerTube: triangleTube(0.75, 0.009, 0.07),
-
-    // Corner nodes
-    cup: turned([
-      [0.215, -0.1], [0.215, 0.03], [0.2, 0.05], [0.172, 0.05], [0.16, 0.035], [0.16, 0.01], [0.13, 0.0], [0.12, -0.02], [0.095, -0.04], [0.0001, -0.04],
-    ], 64),
-    cupLight: new THREE.TorusGeometry(0.145, 0.0125, 12, 72),
-    cupScrews: around(screw(0.013), 6, 0.187, 0.055),
-    bulb: new THREE.SphereGeometry(0.052, 32, 24),
-    lens: new THREE.SphereGeometry(0.125, 40, 20, 0, TAU, 0, Math.PI * 0.36).rotateX(Math.PI / 2).translate(0, 0, -0.05),
-
-    core: extrude(triangle(new THREE.Shape(), CORE_R, 0.07, true), 0.1, 0.022),
-    coreShell: extrude(triangle(new THREE.Shape(), 0.5, 0.08, true), 0.15, 0.03),
-
-    plasma: new THREE.RingGeometry(1.1, 1.73, 200, 1),
-    haze: new THREE.PlaneGeometry(5.6, 5.6),
-
-    // Assembly arms
-    drum: new THREE.CylinderGeometry(0.2, 0.22, 0.34, 40).rotateX(Math.PI / 2),
-    joint: turned([[0.11, -0.15], [0.11, 0.13], [0.095, 0.15], [0.078, 0.15], [0.07, 0.135], [0.052, 0.135], [0.044, 0.155], [0.0001, 0.162]], 48),
-    link: new RoundedBoxGeometry(1.0, 0.15, 0.17, 4, 0.04),
-    sleeve: new THREE.CylinderGeometry(0.052, 0.052, 0.95, 24).rotateZ(Math.PI / 2),
-    finger: new RoundedBoxGeometry(0.26, 0.05, 0.1, 3, 0.018),
-  };
+/** Makes the parts a few at a time, so the page can answer in between. Call before `buildGeometry`. */
+export async function prepareGeometry() {
+  let start = performance.now();
+  for (const name of names) {
+    make(name);
+    if (performance.now() - start < 6) continue;
+    await new Promise((resolve) => setTimeout(resolve));
+    start = performance.now();
+  }
 }
 
 /* ── materials ────────────────────────────────────────────────────── */
@@ -351,7 +373,7 @@ export function buildMaterials() {
   const metal = (o: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ metalness: 1, ...o });
   const engraved = engraving();
 
-  return {
+  return skipDarkLights({
     casing: metal({ color: "#5b6b78", roughness: 0.34, anisotropy: 0.7, clearcoat: 0.3, clearcoatRoughness: 0.3 }),
     steel: metal({ color: "#a9b9c4", roughness: 0.26, anisotropy: 0.65 }),
     floor: metal({ color: "#26313a", roughness: 0.46, anisotropy: 0.85 }),
@@ -463,5 +485,5 @@ export function buildMaterials() {
           gl_FragColor = vec4(vec3(0.02, 0.34, 0.46) * fall * uPower, 1.0);
         }`,
     }),
-  };
+  });
 }

@@ -82,15 +82,27 @@ export type Project = {
   wins: string[]; // key results, shown inline (not hover-gated)
   limit: string; // the main weakness in one plain sentence; full version in caseStudy.limitations
   brief: { label: string; value: string }[]; // FRIDAY deep-dive readout
+  /** What the 3D stage shows for this project. Every number is from the real data (scripts/build-holo-data.py). */
+  stage: { title: string; text: string };
   evidence?: { src: string; alt: string; caption: string; source: string; width: number; height: number };
   caseStudy: { problem: string; contribution: string; approach: string; results: string; limitations: string };
   repo: string;
   demo?: string; // optional live demo / notebook
 };
 
+/**
+ * Shown beside every link to the live demo, which sleeps when nobody uses it.
+ * Measured: 29s (2026-12-17) and 39s (2026-12-26) to wake, 1.4s after that.
+ */
+export const demoWait = "It can take about 40 seconds to wake up.";
+
 export const projects: Project[] = [
   {
     id: "scraper",
+    stage: {
+      title: "Every book it collected",
+      text: "980 books, in the order they were found. Height is the price, and the gold ones have five stars.",
+    },
     caseStudy: {
       "problem": "Collect book information without repetitive manual entry.",
       "contribution": "Built the multi-page scraper, relational schema, and export pipeline.",
@@ -123,6 +135,10 @@ export const projects: Project[] = [
   },
   {
     id: "churn",
+    stage: {
+      title: "Who left, and when",
+      text: "5,366 customers, stacked by months with the company. The gold ones left, most of them (621 of 867) in their first two months.",
+    },
     caseStudy: {
       "problem": "Identify customers likely to leave an e-commerce service.",
       "contribution": "Built preprocessing pipelines, tuned tree models, trained a PyTorch baseline, and compared the models on a held-out test set.",
@@ -164,6 +180,10 @@ export const projects: Project[] = [
   },
   {
     id: "walmart",
+    stage: {
+      title: "Every store, every week",
+      text: "45 stores and 143 weeks of sales, one bar each. Gold marks the 23 weeks the model had to forecast.",
+    },
     caseStudy: {
       "problem": "Forecast weekly sales across thousands of store-department time series without leaking future sales into features.",
       "contribution": "Built the recursive walk-forward engine and feature pipeline; diagnosed temporal leakage and compared three tree models.",
@@ -204,6 +224,10 @@ export const projects: Project[] = [
   },
   {
     id: "rsna",
+    stage: {
+      title: "A real chest X-ray",
+      text: "One study from the app's sample set, in relief: the brighter the point, the further its block stands out.",
+    },
     caseStudy: {
       "problem": "Classify pneumonia on chest radiographs while accounting for class imbalance and patient overlap.",
       "contribution": "Built the ML pipeline and FastAPI backend. Directed an AI coding agent for the React interface and Azure deployment.",
@@ -254,6 +278,10 @@ export const projects: Project[] = [
   },
   {
     id: "transformer",
+    stage: {
+      title: "The model's attention, to scale",
+      text: "4 blocks of 4 heads. Each triangle is 32 characters, and each one can only look back. This is its structure, not its output.",
+    },
     caseStudy: {
       "problem": "Understand how tokenization and causal attention produce language-model predictions.",
       "contribution": "Implemented a small decoder-only Transformer and byte-level BPE tokenizer in PyTorch, following Karpathy’s lectures with credit.",

@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { animate, stagger } from "animejs";
 import { contact, education, profile } from "@/lib/content";
 import { useMotion, type Motion } from "@/lib/useMotion";
+import HoloStage from "./contact3d/HoloStage";
+import { BEAM_ARRIVES } from "./contact3d/show";
 import DotGrid from "./DotGrid";
 import SectionHeading from "./SectionHeading";
 
@@ -16,9 +18,14 @@ const links = [
   { label: "LinkedIn", value: "in/naramcharan", href: contact.linkedin, cmd: "connect --pro" },
 ];
 
+/** The dot field: in below the last section, gone before the reactor. */
+const FIELD = [0.22, 0.4, 0.57] as const;
+
 /**
- * The terminal switches on like a CRT, types its own commands and decodes
- * each answer. Every link is usable within two seconds.
+ * The reactor under the terminal throws it up as a hologram: once its beam
+ * arrives, the light runs along the lower edge and draws the panel upward.
+ * Then it types its own commands and decodes each answer. Every link is
+ * usable within three seconds.
  */
 function powerOn(m: Motion) {
   const { root } = m;
@@ -28,36 +35,37 @@ function powerOn(m: Motion) {
   m.onEnter(
     terminal,
     () => {
+      const at = root.querySelector("[data-projector]") ? BEAM_ARRIVES : 0;
       const commands = m.all("[data-cmd]").map((el) => m.split(el, { chars: true }));
       const typing = { opacity: [0, 1], duration: 1, ease: "linear" };
       const answers = m.all("[data-answer]");
-      answers.forEach((el) => m.scramble(el, { delay: 1050, override: "", revealRate: 70 }));
-      m.all("[data-value]").forEach((el, i) => m.scramble(el, { delay: 1600 + i * 130, revealRate: 55 }));
+      answers.forEach((el) => m.scramble(el, { delay: at + 1050, override: "", revealRate: 70 }));
+      m.all("[data-value]").forEach((el, i) => m.scramble(el, { delay: at + 1600 + i * 130, revealRate: 55 }));
       m.entrance(
         (tl) => {
           tl.add(
             terminal!,
             {
               clipPath: [
-                { from: "inset(49.6% 50% 49.6% 50%)", to: "inset(49.6% 0% 49.6% 0%)", duration: 280, ease: "outQuad" },
-                { to: "inset(0% 0% 0% 0%)", duration: 520, ease: "outExpo" },
+                { from: "inset(99.2% 50% 0% 50%)", to: "inset(99.2% 0% 0% 0%)", duration: 280, ease: "outQuad" },
+                { to: "inset(0% 0% 0% 0%)", duration: 620, ease: "outExpo" },
               ],
             },
-            0,
+            at,
           )
-            .add(terminal!, { filter: ["brightness(2.6)", "brightness(1)"], duration: 900, ease: "outQuad" }, 0)
-            .add(m.all("[data-lamp]"), { scale: [0, 1], duration: 500, ease: "outBack(3)", delay: stagger(90) }, 450)
-            .add(commands[0].chars, { ...typing, delay: stagger(42) }, 700)
-            .add(answers, { opacity: [0, 1], duration: 1 }, 1060)
-            .add(commands[1].chars, { ...typing, delay: stagger(22) }, 1250)
-            .add(m.all("[data-row]"), { opacity: [0, 1], x: [-26, 0], duration: 650, delay: stagger(130) }, 1600)
-            .add(m.all("[data-actions]"), { opacity: [0, 1], y: [10, 0], duration: 600 }, 2000)
-            .add(m.all("[data-prompt]"), { opacity: [0, 1], duration: 200 }, 2300);
+            .add(terminal!, { filter: ["brightness(2.6)", "brightness(1)"], duration: 900, ease: "outQuad" }, at)
+            .add(m.all("[data-lamp]"), { scale: [0, 1], duration: 500, ease: "outBack(3)", delay: stagger(90) }, at + 450)
+            .add(commands[0].chars, { ...typing, delay: stagger(42) }, at + 700)
+            .add(answers, { opacity: [0, 1], duration: 1 }, at + 1060)
+            .add(commands[1].chars, { ...typing, delay: stagger(22) }, at + 1250)
+            .add(m.all("[data-row]"), { opacity: [0, 1], x: [-26, 0], duration: 650, delay: stagger(130) }, at + 1600)
+            .add(m.all("[data-actions]"), { opacity: [0, 1], y: [10, 0], duration: 600 }, at + 2000)
+            .add(m.all("[data-prompt]"), { opacity: [0, 1], duration: 200 }, at + 2300);
         },
         () => commands.forEach((c) => c.join()),
       );
     },
-    0.35,
+    0.6,
   );
 
   m.whileVisible(terminal, () => [
@@ -71,7 +79,9 @@ export default function Contact() {
   const ref = useRef<HTMLElement>(null);
   useMotion(ref, powerOn);
   const [copyStatus, setCopyStatus] = useState("");
+  const presses = useRef(0); // the projector sends a pulse for each
   async function copyEmail() {
+    presses.current += 1;
     try {
       await navigator.clipboard.writeText(contact.email);
       setCopyStatus("Email copied.");
@@ -81,11 +91,14 @@ export default function Contact() {
   }
   return (
     // The section itself must stay a direct child of main: dialogs make it inert.
-    <section id="contact" ref={ref} className="relative scroll-mt-20 overflow-hidden">
+    <section
+      id="contact"
+      ref={ref}
+      className="relative isolate scroll-mt-4 overflow-hidden bg-bg sm:scroll-mt-0"
+    >
       {/* Press anywhere here, buttons included, and the field rings from that spot. */}
-      <DotGrid interactive every={6400} />
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(var(--color-bg),transparent_22%,transparent_82%,var(--color-bg))]" />
-      <div className="relative mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-28">
+      <DotGrid interactive every={6400} fade={FIELD} />
+      <div className="relative mx-auto max-w-6xl px-5 pt-16 pb-8 sm:px-6 sm:pt-28 sm:pb-10">
         <SectionHeading
           index="05"
           title="Contact"
@@ -143,7 +156,7 @@ export default function Contact() {
             <div data-actions className="flex flex-wrap items-center gap-3 pt-3">
               <button type="button" onClick={copyEmail} className="min-h-11 rounded-md border border-cyan/40 px-4 text-sm text-cyan-bright">Copy email</button>
               <a href={gmailCompose} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm text-text-muted underline decoration-dotted underline-offset-4">Open in Gmail ↗</a>
-              <span role="status" className="text-sm text-text-muted">{copyStatus}</span>
+              <span role="status" className="text-sm text-text-muted max-sm:min-h-5 max-sm:basis-full">{copyStatus}</span>
             </div>
             <p data-prompt className="mono flex items-center pt-3 text-sm text-cyan/80">
               $ <span data-cursor className="ml-1 inline-block h-4 w-2 bg-cyan/60" />
@@ -151,13 +164,15 @@ export default function Contact() {
           </div>
         </div>
 
-        <p data-signoff className="mt-10 text-center mono text-[11px] tracking-[0.25em] text-text-muted">
+        <HoloStage presses={presses} />
+
+        <p data-signoff className="mt-6 text-center mono text-[11px] tracking-[0.25em] text-text-muted">
           {`DESIGNED & DIRECTED BY ${profile.name.toUpperCase()} · BUILT WITH CLAUDE CODE`}
         </p>
         <p className="mt-3 text-center text-[11px] text-text-dim">
           © 2026 {profile.name}. All rights reserved: design, code and content may not be reused without permission.
         </p>
-        {/* CC-BY-4.0 attribution for the 3D helmet in the hero and on /armor. */}
+        {/* CC-BY-4.0 attribution for the 3D helmet in the Origin Story. */}
         <p className="mt-3 text-center text-[11px] text-text-dim">
           Helmet model:{" "}
           <a href="https://sketchfab.com/3d-models/ironman-mark-iii-helmet-free-71a03274781145699ac9f88d03609c43" target="_blank" rel="noopener noreferrer" className="underline decoration-dotted underline-offset-2 hover:text-cyan">

@@ -17,7 +17,7 @@ test('desktop project access, dialogs, clipboard and browser CSP', async ({ page
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(1000);
   await opening.click();
   // After checking the animated hero, exercise navigation without its continuous
-  // WebGL rendering on CI's virtual GPU. Armor model/CSP coverage stays separate.
+  // WebGL rendering on CI's virtual GPU.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('#top canvas')).toHaveCount(0);
   await expect(page.locator('#projects article h3').first()).toHaveText('RSNA Pneumonia Detection');
@@ -93,8 +93,9 @@ test('entrances finish, restore their text, and never widen a phone page', async
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
   // Scroll like a reader, so every section gets to play.
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  for (let y = 0; y <= height; y += 500) {
+  // Height is read every step: the page grows when the hero swaps to its animated version.
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  for (let y = 0; y <= await height(); y += 500) {
     await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
     await page.waitForTimeout(120);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -111,16 +112,50 @@ test('entrances finish, restore their text, and never widen a phone page', async
   expect(errors).toEqual([]);
 });
 
-test('armor loads its local model under CSP without script or texture violations', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+test('section links land on their section, from an address and from the phone menu', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const top = (id: string) => page.locator(`#${id}`).evaluate(section => Math.round(section.getBoundingClientRect().top));
+  await page.goto('/#projects');
+  await expect.poll(() => top('projects'), { timeout: 10_000 }).toBeLessThan(200);
+  await page.goto('/');
+  await page.locator('#top canvas').first().waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.locator('#mobile-nav a[href="#skills"]').click();
+  await expect.poll(() => top('skills'), { timeout: 10_000 }).toBeLessThan(200);
+  await expect(page.locator('#mobile-nav')).toHaveCount(0);
+});
+
+test('the project stage says what its data says, and its absence costs no content', async ({ page }) => {
   const errors: string[] = [];
-  const violations: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (/Content Security Policy|Refused to|violates/.test(message.text())) violations.push(message.text()); });
-  await page.goto('/armor/');
-  await expect(page.locator('canvas')).toBeVisible();
-  await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('heading', { name: 'SYSTEM ONLINE' })).toBeVisible();
+  page.on('pageerror', error => { if (!/WebGL/.test(error.message)) errors.push(error.message); });
+  await page.goto('/');
+  const data = await (await page.request.get('/projects/holo.json')).json();
+  const caption = (id: string) => page.locator(`.holo-row:has([data-holo="${id}"]) figcaption`);
+  const months = [...Buffer.from(data.customers.b64, 'base64')];
+  const left = months.filter(month => month >= 128);
+  await expect(page.locator('[data-holo]')).toHaveCount(5);
+  await expect(caption('walmart')).toContainText(`${data.sales.stores.length} stores and ${data.sales.weeks} weeks`);
+  await expect(caption('walmart')).toContainText(`the ${data.sales.weeks - data.sales.heldOutFrom} weeks`);
+  await expect(caption('churn')).toContainText(`${months.length.toLocaleString('en-US')} customers`);
+  await expect(caption('churn')).toContainText(`${left.filter(month => month - 128 < 2).length} of ${left.length}`);
+  await expect(caption('scraper')).toContainText(`${data.books.pence.length} books`);
+
+  // No data, no stage: the empty slots go and every card is still there.
+  await page.route('**/projects/holo.json', route => route.abort());
+  await page.reload();
+  await page.locator('#projects').scrollIntoViewIfNeeded();
+  await expect(page.locator('#projects')).toHaveAttribute('data-stage', 'off', { timeout: 15_000 });
+  await expect(page.locator('.holo-figure').first()).toBeHidden();
+  await expect(page.locator('#projects article h3')).toHaveCount(5);
   expect(errors).toEqual([]);
-  expect(violations).toEqual([]);
+});
+
+test('the hero offers the live demo, and old armor links lead home', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/armor/');
+  await page.waitForURL(url => url.pathname === '/');
+  await expect(page.locator('a[href*="armor"]')).toHaveCount(0);
+  const demo = page.locator('#top').getByRole('link', { name: /^Live Demo/ });
+  await expect(demo).toHaveAttribute('href', /^https:/);
+  await expect(demo).toHaveAccessibleDescription(/wake/);
 });

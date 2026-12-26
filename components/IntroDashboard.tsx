@@ -2,44 +2,116 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { animate, createTimeline, random, scrambleText, stagger, steps } from "animejs";
-import { profile, projects } from "@/lib/content";
+import { demoWait, profile, projects } from "@/lib/content";
+import { useHashLanding } from "@/lib/useHashLanding";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import { useMotion, type Motion } from "@/lib/useMotion";
 import ArcReactorStatic from "./ArcReactorStatic";
 import DotGrid from "./DotGrid";
 import HeroDial from "./HeroDial";
 import HeroHud from "./HeroHud";
+import { useStage } from "./three/useStage";
 
-/** The shimmer shown while three.js is still on the wire (and before we ask
- *  for it at all). Doubles as the pre-idle placeholder so the swap is seamless. */
-function ReactorShimmer() {
+// Split the three.js bundle out of the initial load.
+const HeroCanvas = dynamic(() => import("./reactor3d/HeroCanvas").catch(() => ({ default: CanvasMissing })), { ssr: false });
+
+/** The 3D code didn't arrive: the drawn reactor stays, as if there were no GPU. */
+function CanvasMissing({ onFail }: { onFail: () => void }) {
+  useEffect(onFail, [onFail]);
+  return null;
+}
+
+/** What the 3D stage looks like where nothing stands on it: #05080f with dark corners, after tone mapping. */
+const BACKDROP =
+  "radial-gradient(farthest-corner, #00030b 35%, #00030a 50%, #000309 58.5%, #000208 65%, #000207 71%, #000206 77%, #000105 82.5%, #000104 88%, #000103 94%, #000102 100%)";
+
+/** 0 to 1 while the scroll goes from `from` to 0.16 further, for use in calc(). */
+const during = (from: number) => `clamp(0, (var(--p, 0) - ${from}) / 0.16, 1)`;
+
+/**
+ * The drawn reactor, for as long as there is no 3D one: faint behind the name
+ * at rest, then standing where the 3D one stands at every point of the scroll.
+ */
+function DrawnReactor({ loading }: { loading: boolean }) {
   return (
     <div
-      aria-hidden
-      className="absolute inset-0 flex flex-col items-center justify-center gap-4"
+      className="absolute inset-0 [--drop:29.6dvh] [--rise:14.1%] sm:[--drop:18.3dvh] sm:[--rise:11.3%]"
+      style={{ "--up": during(0.3), "--parked": during(0.8) } as React.CSSProperties}
     >
-      <div className="h-44 w-44 opacity-40 sm:h-56 sm:w-56">
+      <div
+        className="absolute left-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 [&_svg]:max-h-none"
+        style={{
+          top: "calc(50% - var(--up) * (5% + var(--parked) * var(--rise)))",
+          width: "calc(14rem + var(--up) * (70.5dvh - 14rem - var(--parked) * var(--drop)))",
+          opacity: "calc(0.4 + var(--up) * 0.6)",
+        }}
+      >
         <ArcReactorStatic />
       </div>
-      <span className="mono text-[10px] tracking-[0.35em] text-cyan/60">
-        INITIALIZING RENDERER…
-      </span>
+      {loading && (
+        <span
+          className="mono absolute inset-x-0 top-[calc(50%+8rem)] text-center text-[10px] tracking-[0.35em] text-cyan/60"
+          style={{ opacity: "calc(1 - var(--up))" }}
+        >
+          INITIALIZING RENDERER…
+        </span>
+      )}
     </div>
   );
 }
 
-// Split the three.js bundle out of the initial load — the canvas streams in
-// behind a lightweight reactor shimmer instead of blocking first paint.
-const HeroCanvas = dynamic(() => import("./reactor3d/HeroCanvas"), {
-  ssr: false,
-  loading: () => (
-    <ReactorShimmer />
-  ),
-});
+/**
+ * The reactor behind the hero: drawn at first, then the 3D one fades in over
+ * it, once it has compiled its shaders in the background and drawn a frame.
+ *
+ * three.js is ~1.1MB and was being fetched and parsed while React was still
+ * hydrating: 450ms before the page would answer a tap. The reactor is faint
+ * until you scroll, so wait for the main thread to go idle, or for the first
+ * scroll, whichever comes first.
+ */
+function ReactorStage() {
+  const box = useRef<HTMLDivElement>(null);
+  const { mounted, visible, unsupported } = useStage(box);
+  const [idle, setIdle] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [covered, setCovered] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [onFail] = useState(() => () => setFailed(true));
+  useEffect(() => {
+    const start = () => {
+      cleanup();
+      setIdle(true);
+    };
+    // Safari only shipped requestIdleCallback recently, so fall back to a timer.
+    const canIdle = typeof window.requestIdleCallback === "function";
+    const id = canIdle ? window.requestIdleCallback(start, { timeout: 1500 }) : window.setTimeout(start, 700);
+    function cleanup() {
+      window.removeEventListener("scroll", start);
+      if (canIdle) window.cancelIdleCallback(id);
+      else clearTimeout(id);
+    }
+    window.addEventListener("scroll", start, { passive: true });
+    return cleanup;
+  }, []);
+  return (
+    // Faint at rest (scattered parts can't glint over the identity text), full
+    // strength as soon as the scroll assembly begins.
+    <div ref={box} aria-hidden className="absolute inset-0" style={{ opacity: "calc(0.25 + var(--p, 0) * 6)", backgroundImage: BACKDROP }}>
+      {!covered && <DrawnReactor loading={!unsupported && !failed} />}
+      {idle && mounted && (
+        <div
+          className={`absolute inset-0 transition-opacity duration-700 ${ready ? "" : "opacity-0"}`}
+          onTransitionEnd={() => setCovered(true)}
+        >
+          <HeroCanvas visible={visible} onReady={() => setReady(true)} onFail={onFail} />
+        </div>
+      )}
+    </div>
+  );
+}
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -82,6 +154,7 @@ const BUILT_COUNT = projects.length;
 /** Anything with a public URL — a deployed app is the strongest claim here,
  *  so the hero states how many there are rather than leaving it to be found. */
 const DEPLOYED_COUNT = projects.filter((p) => p.demo).length;
+const DEMO = projects.find((p) => p.demo)?.demo;
 
 const SPECIALTIES = [
   "Computer Vision",
@@ -213,37 +286,9 @@ function choreograph(m: Motion) {
  * Reduced motion skips WebGL entirely and shows a static reactor + all content.
  */
 export default function IntroDashboard() {
+  useHashLanding();
   const reduced = usePrefersReducedMotion();
 
-  /* three.js is ~1.1MB and was being fetched and parsed while React was still
-     hydrating — 450ms of blocking time before the page would answer a tap.
-     The reactor sits at 0.25 opacity until you scroll, so nobody can tell it
-     arrived a beat late: wait for the main thread to go idle, or for the first
-     scroll (whichever lands first), then pull it in. The shimmer holds the
-     frame meanwhile, so the swap is invisible either way. */
-  const [canvasReady, setCanvasReady] = useState(false);
-  useEffect(() => {
-    if (reduced) return;
-    let settled = false;
-    const start = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      setCanvasReady(true);
-    };
-    // Safari only shipped requestIdleCallback recently, so fall back to a timer.
-    const idle = typeof window.requestIdleCallback === "function";
-    const id = idle
-      ? window.requestIdleCallback(start, { timeout: 1500 })
-      : window.setTimeout(start, 700);
-    function cleanup() {
-      window.removeEventListener("scroll", start);
-      if (idle) window.cancelIdleCallback(id);
-      else clearTimeout(id);
-    }
-    window.addEventListener("scroll", start, { passive: true });
-    return cleanup;
-  }, [reduced]);
   const trackRef = useRef<HTMLElement>(null);
   useMotion(trackRef, choreograph);
 
@@ -254,7 +299,17 @@ export default function IntroDashboard() {
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
         defaults: { ease: "power2.out" },
-        scrollTrigger: { trigger: track, start: "top top", end: "bottom bottom", scrub: true },
+        scrollTrigger: {
+          trigger: track,
+          start: "top top",
+          end: "bottom bottom",
+          scrub: true,
+          // --p and data-seg let CSS and HeroHud follow the scroll without React re-renders.
+          onUpdate: ({ progress: p }) => {
+            track.style.setProperty("--p", p.toFixed(4));
+            track.dataset.seg = p < 0.28 ? "a" : p < 0.74 ? "b" : "c";
+          },
+        },
       });
       // positions below are in scroll-fraction terms; pad total to ~1 at the end.
       tl.to(".ia-hint", { autoAlpha: 0, duration: 0.05 }, 0.03)
@@ -296,9 +351,7 @@ export default function IntroDashboard() {
       ref={trackRef}
       aria-label="Intro"
       data-seg="a"
-      // 180vh: one sequence (the reactor). The 3D helmet lives on /armor; it
-      // briefly led this hero (260vh) but two builds stacked before any
-      // project was too long a runway for a portfolio.
+      // 180vh: one sequence (the reactor). More was too long a runway for a portfolio.
       className={reduced ? "relative" : "relative h-[180vh]"}
     >
       <div
@@ -306,21 +359,16 @@ export default function IntroDashboard() {
       >
         {/* WebGL reactor (or static fallback under reduced motion) */}
         {reduced ? (
-          <div className="relative z-10 h-56 w-56 sm:h-64 sm:w-64">
+          // Where the 3D one parks; from lg up its rim meets HeroHud's conduits.
+          <div className="absolute left-1/2 top-[34%] aspect-square w-56 -translate-x-1/2 -translate-y-1/2 sm:w-64 lg:w-[min(51.5dvh,34.3vw)] [&_svg]:max-h-none">
             <ArcReactorStatic />
           </div>
         ) : (
-          // Faint at rest (scattered parts can't glint over the identity text),
-          // full strength as soon as the scroll assembly begins. --p is written
-          // on the track by the canvas ScrollTrigger, so CSS handles the fade.
-          <div
-            aria-hidden
-            className="absolute inset-0"
-            style={{ opacity: "calc(0.25 + var(--p, 0) * 6)" }}
-          >
-            {canvasReady ? <HeroCanvas trackId="top" /> : <ReactorShimmer />}
-          </div>
+          <ReactorStage />
         )}
+
+        {/* Over the canvas, under the text: above it, the buttons looked switched off. */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[6] h-32 bg-gradient-to-b from-transparent to-bg" />
 
         {/* Waves leave from the dial's rim, so the name stays on calm ground. */}
         {reduced ? (
@@ -386,14 +434,15 @@ export default function IntroDashboard() {
               {/* Project access stays visible before the scroll sequence starts. */}
               <div data-boot="cta" className="mt-5 flex flex-col items-center gap-4 sm:flex-row">
                 <a href="#projects" className="pointer-events-auto inline-flex min-h-12 items-center rounded-md border border-cyan/50 bg-cyan/15 px-6 text-base font-medium text-cyan-bright">View Projects →</a>
-                <Link
-                  href="/armor/"
-                  className="pointer-events-auto group mono inline-flex items-center gap-2 text-[10px] tracking-[0.3em] text-gold/80 transition-colors hover:text-gold sm:text-[11px]"
+                <a
+                  href={DEMO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pointer-events-auto group text-sm text-gold/90 transition-colors hover:text-gold"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-gold/80 group-hover:bg-gold" />
-                  PROJECT AEGIS — WATCH THE FULL BUILD
-                  <span className="transition-transform duration-300 group-hover:translate-x-0.5">→</span>
-                </Link>
+                  <span className="underline decoration-gold/40 underline-offset-4 group-hover:decoration-gold">Try the pneumonia detector ↗</span>
+                  <span className="mt-1 block text-xs text-text-muted">{demoWait}</span>
+                </a>
               </div>
             </div>
           </div>
@@ -446,23 +495,27 @@ export default function IntroDashboard() {
           </p>
           {/* One CTA only. Resume is always reachable in the navbar and again
               in the dossier immediately below — three entry points was noise. */}
-          <div className="ia-ctas pointer-events-auto mt-6 flex flex-col items-center gap-3 sm:flex-row">
+          <div className="ia-ctas pointer-events-auto mt-6 flex items-center gap-3">
             <a
               href="#projects"
-              className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-cyan/50 bg-cyan/10 px-7 py-3 text-sm font-medium text-cyan transition-all duration-300 hover:bg-cyan/20 hover:shadow-[0_0_26px_rgba(34,211,238,0.35)]"
+              className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-cyan/50 bg-cyan/10 whitespace-nowrap px-4 py-3 sm:px-7 text-sm font-medium text-cyan transition-all duration-300 hover:bg-cyan/20 hover:shadow-[0_0_26px_rgba(34,211,238,0.35)]"
             >
               View Projects
               <span className="transition-transform duration-300 group-hover:translate-x-0.5">→</span>
             </a>
-            <Link
-              href="/armor/"
-              className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-gold/40 px-6 py-3 text-sm font-medium text-gold/90 transition-all duration-300 hover:border-gold/70 hover:bg-gold/10 hover:text-gold"
+            <a
+              href={DEMO}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-describedby="hero-demo-note"
+              className="inline-flex min-h-12 items-center justify-center rounded-md border border-gold/50 bg-gold/10 whitespace-nowrap px-4 py-3 sm:px-7 text-sm font-medium text-gold transition-all duration-300 hover:bg-gold/20 hover:shadow-[0_0_26px_rgba(255,178,62,0.3)]"
             >
-              Project Aegis
-              <span className="mono text-[10px] tracking-[0.2em] text-gold/60">3D</span>
-              <span className="transition-transform duration-300 group-hover:translate-x-0.5">→</span>
-            </Link>
+              Live Demo ↗
+            </a>
           </div>
+          <p id="hero-demo-note" className="ia-ctas mt-3 text-xs text-text-muted">
+            My pneumonia detector, live on Azure. {demoWait}
+          </p>
         </div>
 
         {/* ── HUD panels (desktop, Segment C) — far layer, drifts opposite ── */}
@@ -475,13 +528,15 @@ export default function IntroDashboard() {
         </div>
 
         {/* Header + scroll hint (sits below the always-visible navbar) */}
-        <div
-          className="pointer-events-none absolute left-1/2 top-[74px] z-20 -translate-x-1/2 whitespace-nowrap mono text-[10px] tracking-[0.5em] text-cyan/70"
-          // Gone before the reactor rises to park where this label sits.
-          style={{ opacity: "calc((0.84 - var(--p, 0)) * 12)" }}
-        >
-          J.A.R.V.I.S // MARK XLII
-        </div>
+        {!reduced && (
+          <div
+            className="pointer-events-none absolute left-1/2 top-[74px] z-20 -translate-x-1/2 whitespace-nowrap mono text-[10px] tracking-[0.5em] text-cyan/70"
+            // Gone before the reactor rises to park where this label sits.
+            style={{ opacity: "calc((0.84 - var(--p, 0)) * 12)" }}
+          >
+            J.A.R.V.I.S // MARK XLII
+          </div>
+        )}
         {!reduced && (
           <div className="ia-hint pointer-events-none absolute bottom-8 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
             <span className="mono text-[11px] tracking-[0.35em] text-cyan sm:text-xs">LET&apos;S DIVE IN</span>
@@ -494,7 +549,7 @@ export default function IntroDashboard() {
 
         {/* Phase rail — takes over the scroll hint's slot once scrolling starts.
             Which phase is lit + the bar's fill are driven entirely by the
-            data-seg/--p the canvas stamps on the track (see .seg-rail CSS). */}
+            data-seg/--p the scroll stamps on the track (see .seg-rail CSS). */}
         {!reduced && (
           <div
             aria-hidden
@@ -514,7 +569,6 @@ export default function IntroDashboard() {
           </div>
         )}
 
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[15] h-32 bg-gradient-to-b from-transparent to-bg" />
       </div>
     </section>
   );

@@ -262,7 +262,7 @@ h1 { letter-spacing: -0.035em; }
 }
 .animate-dash-flow { animation: dash-flow 1.2s linear infinite; }
 
-/* Hero phase rail — the canvas ScrollTrigger stamps data-seg + --p on the
+/* Hero phase rail — IntroDashboard's ScrollTrigger stamps data-seg + --p on the
    #top track; pure CSS lights the active phase and scrubs the bar, so the
    rail never needs its own JS. Fades in as the scroll hint fades out, and
    back out just before the CTAs land (both edges keyed to --p; opacity
@@ -407,20 +407,6 @@ svg[data-assembling="true"] .ar-part {
   opacity: 0;
   background: linear-gradient(180deg, transparent, rgba(34, 211, 238, 0.1) 70%, rgba(125, 231, 245, 0.75) 98%, transparent);
 }
-/* cells over a project preview: they clear to reveal it, and ring on hover */
-.hud-tiles {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template: repeat(9, 1fr) / repeat(14, 1fr);
-  pointer-events: none;
-}
-.hud-tiles i { background: var(--color-bg-2); }
-.hud-tiles[data-ring] i {
-  opacity: 0;
-  background: rgba(34, 211, 238, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(125, 231, 245, 0.7);
-}
 /* corner brackets */
 .hud-corner {
   position: absolute;
@@ -439,6 +425,38 @@ svg[data-assembling="true"] .ar-part {
 .hud-corner--br { bottom: 7px; right: 7px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
 .hud-panel:hover > .hud-corner { width: 24px; height: 24px; border-color: rgba(125, 231, 245, 1); }
 .hud-panel:hover > .hud-corner--tr { border-color: rgba(255, 208, 137, 1); }
+
+/* ── Projects stage (components/holo) ──
+   One full-screen canvas sticks behind the project list; every project has a
+   slot beside its card (above it on phones) that its shape stands in.
+   Without a GPU (`off`) the slots go and the cards stand alone. */
+.holo-stage { mask-image: linear-gradient(transparent, #000 9%, #000 86%, transparent); }
+[data-stage="off"] .holo-figure { display: none; }
+[data-stage="off"] .holo-row { display: block; max-width: 48rem; margin-inline: auto; }
+.holo-canvas { animation: holo-in 1.2s ease-out both; }
+@keyframes holo-in { from { opacity: 0; } }
+.holo-slot { touch-action: pan-y; }
+[data-stage="on"] .holo-slot { cursor: grab; }
+[data-stage="on"] .holo-slot:active { cursor: grabbing; }
+.holo-hint { visibility: hidden; }
+[data-stage="on"] .holo-hint { visibility: visible; }
+.holo-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  max-width: min(22rem, calc(100vw - 1rem));
+  padding: 0.4rem 0.7rem;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  border-radius: 6px;
+  background: rgba(7, 12, 22, 0.94);
+  font-size: 13px;
+  line-height: 1.35;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.holo-tip[data-on="1"] { opacity: 1; }
 
 /* status light — static, no ping */
 .hud-led {
@@ -494,8 +512,8 @@ svg[data-assembling="true"] .ar-part {
 
 /* ── Skills world (components/SkillsWorld.tsx) ──
    A scroll-linked star field + grid floor that the skill cards
-   live inside. --sw-s (section scroll 0..1) is written by ScrollTrigger on
-   .sw-world; nothing here animates on a timer. */
+   live inside. SkillsWorld moves the floor's background with the scroll;
+   nothing here animates on a timer. */
 .sw-world {
   background: #03060c;
   isolation: isolate;
@@ -527,7 +545,6 @@ svg[data-assembling="true"] .ar-part {
     linear-gradient(rgba(34, 211, 238, 0.4) 1px, transparent 1px),
     linear-gradient(90deg, rgba(34, 211, 238, 0.4) 1px, transparent 1px);
   background-size: 64px 64px;
-  background-position: 0 calc(var(--sw-s, 0) * 1800px);
   transform: perspective(420px) rotateX(70deg);
   transform-origin: 50% 100%;
   -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 80%);
@@ -536,9 +553,6 @@ svg[data-assembling="true"] .ar-part {
 }
 /* cards surface out of the depth of the world */
 .sw-grid { perspective: 1400px; }
-@media (prefers-reduced-motion: reduce) {
-  .sw-floor { background-position: 0 0; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .hud-panel:hover .hud-ring { animation: none; }

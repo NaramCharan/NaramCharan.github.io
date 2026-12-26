@@ -39,7 +39,8 @@ export default function SkillsBackdrop() {
     const root = rootRef.current;
     const world = root?.parentElement;
     const canvas = canvasRef.current;
-    if (!root || !world || !canvas) return;
+    const floor = root?.querySelector<HTMLElement>(".sw-floor");
+    if (!root || !world || !canvas || !floor) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -117,7 +118,8 @@ export default function SkillsBackdrop() {
       end: "bottom top",
       onUpdate: (self) => {
         progress = self.progress;
-        world.style.setProperty("--sw-s", progress.toFixed(4));
+        // Straight on the floor: a variable on the section restyles every card in it.
+        if (!reduced) floor.style.backgroundPosition = `0 ${(progress * 1800).toFixed(1)}px`;
         kick();
       },
     });

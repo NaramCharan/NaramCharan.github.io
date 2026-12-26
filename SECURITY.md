@@ -6,7 +6,7 @@ Reviewed on **11 October 2026**. Scope: this portfolio repository, its GitHub Pa
 
 - The original dependency audit reported **15 flagged packages**: 1 critical, 12 high, 2 moderate. Next.js and its matching ESLint configuration were upgraded from 16.2.9 to **16.4.0**; compatible transitive updates were applied and the lockfile regenerated.
 - **Production dependency audit: 0 reported vulnerabilities** after the updates (`npm audit --omit=dev`). The portfolio publishes static files, not a running Next.js server, so the original server-side Next.js advisories were not evidence that the live Pages site could be exploited through those endpoints.
-- Added a **hash-based Content Security Policy** to every exported HTML document, including the armor and error pages. The build computes SHA-256 hashes of the exact inline hydration scripts; arbitrary inline JavaScript and string evaluation remain disallowed. It restricts scripts, fonts, connections and images to local resources, with `blob:` / `data:` exceptions for Three.js model textures. Objects, embedded frames, base URL overrides and form submission are disabled.
+- Added a **hash-based Content Security Policy** to every exported HTML document, including the error page. The build computes SHA-256 hashes of the exact inline hydration scripts; arbitrary inline JavaScript and string evaluation remain disallowed. It restricts scripts, fonts, connections and images to local resources, with `blob:` / `data:` exceptions for Three.js model textures. Objects, embedded frames, base URL overrides and form submission are disabled.
 - `wasm-unsafe-eval` is allowed for the local meshopt WebAssembly decoder. `style-src 'unsafe-inline'` remains a deliberate compatibility exception for Framer Motion, GSAP and dynamic scene styles. Removing it would require reworking those style updates; it is not enabled for JavaScript.
 - Escaped `<` in JSON-LD serialization to prevent future content from closing its script element. Current profile data is repository-authored, not visitor-supplied.
 - Added an explicit `strict-origin-when-cross-origin` referrer policy. Reviewed external link protections; new-tab links use `noopener noreferrer`.
@@ -38,7 +38,7 @@ The RSNA frontend discarded numeric IDs from `/samples` and substituted list pos
 - ESLint and TypeScript checks.
 - Production static export, with CSP applied to all five HTML documents.
 - Three Node security tests covering exact script hashes, policy placement/idempotence, and rejection of malformed export documents.
-- Three Chromium browser tests covering immediate project access, evidence images, dialog focus trapping/restoration, background isolation, clipboard and email links, reduced motion, 390px/320px mobile layout, and armor model loading without CSP violations.
+- Three Chromium browser tests covering immediate project access, evidence images, dialog focus trapping/restoration, background isolation, clipboard and email links, reduced motion, 390px/320px mobile layout.
 - Browser injection probe verified that an unauthorized inline script did not execute.
 - Production/full dependency audits, current-source/history credential-pattern scans and live HTTPS/header inspection.
 

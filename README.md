@@ -26,7 +26,7 @@ npm audit --omit=dev
 
 PR checks include browser tests. The Pages workflow checks lint, types, security tests and production dependencies before publishing. Dependabot tracks npm and GitHub Actions updates.
 
-See [SECURITY.md](SECURITY.md) for the review scope, validation, remaining development-tooling advisory, and GitHub Pages response-header limitations. The portfolio preserves model credits and licences in its footer and armor page.
+See [SECURITY.md](SECURITY.md) for the review scope, validation, remaining development-tooling advisory, and GitHub Pages response-header limitations. The portfolio preserves model credits and licences in its footer.
 
 ## Licence
 

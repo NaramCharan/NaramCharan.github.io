@@ -49,7 +49,7 @@ content is REAL, sourced from naramcharan.me.
 ### Key components
 - `Navbar.tsx` — scroll-aware sticky nav: top scroll-progress line, reveals after
   hero, active-section tracking (IntersectionObserver) with animated `layoutId`
-  indicator, cyan EXPLORE ARMOR link (→ /armor/, "ARMOR" under 640px) + gold RESUME button. Wired in `app/page.tsx`.
+  indicator, gold RESUME button. Wired in `app/page.tsx`.
 - `IntroDashboard.tsx` — **the hero**: pinned `h-[320vh]` track + sticky `h-dvh`
   stage. The 3D reactor is `reactor3d/HeroCanvas` (WebGL, absolute inset-0). A GSAP
   timeline scrubbed on the same `#top` track drives the **DOM overlays** in lockstep:
@@ -59,9 +59,8 @@ content is REAL, sourced from naramcharan.me.
   drifts out on scroll); **B 28–74%** the 3D assembly (owned by the canvas) +
   streaming code columns; **C 74–100%** status → name → SPECIALIZING IN → tagline
   "types" on (clip-path wipe + caret, caret hidden outside its 0.85–0.96 window) →
-  CTAs (View Projects + a gold "Project Aegis 3D" link to /armor; segment A also has a
-  small tabIndex=-1 "PROJECT AEGIS — WATCH THE FULL BUILD" link under the chips, since
-  that block is aria-hidden); 2 HUD panels stagger in — `HeroHud.tsx` (anime.js, 2026-10): PROJECTS BUILT
+  CTAs (View Projects + a gold "Live Demo" to the first project with a `demo`; segment A
+  links it too; both carry `demoWait`, the measured wake-up time); 2 HUD panels stagger in — `HeroHud.tsx` (anime.js, 2026-10): PROJECTS BUILT
   build log (count-up + one MK tag per project, gold = has `demo`, looping scanner sweep)
   and DEPLOYED ONLINE segmented ring (one arc per project, gold sonar ping), each wired to
   the reactor rim by a drawn conduit with a travelling packet. Replays on entering
@@ -78,38 +77,22 @@ content is REAL, sourced from naramcharan.me.
   works.) **Reactor-first (2026-10, user decision):** the homepage hero has ONE
   3D sequence — the arc reactor. The 3D helmet briefly led this hero (scroll-built,
   track 260vh) but was removed so visitors reach projects faster and the palette stays
-  cyan/gold; it lives only on /armor, linked from the hero. Track is back to 180vh, the
+  cyan/gold. Track is back to 180vh, the
   welcome block is centred (fades at 0.15), and there is no opening lock-on overlay.
   Don't add more 3D to the hero without asking. The helmet DOES appear once on the
   homepage — in the Origin Story (see `About.tsx`), at the user's request, since the
   story opens with "a man in a suit of armor".
 - **Helmet model** (2026-10): `public/models/mark3-helmet.glb` is "Ironman Mark III
   Helmet *free*" by Demonic Arts (Sketchfab, **CC-BY-4.0** — attribution REQUIRED; it
-  sits in the Contact footer and bottom-right of /armor). Optimised from the 18 MB
+  sits in the Contact footer). Optimised from the 18 MB
   download with gltf-transform (resize 1024, WebP q85, meshopt) to ~0.59 MB; drei's
   bundled meshopt decoder loads it (`useGLTF(url, false, true)` — no Draco CDN).
-  `armor/HelmetGLB.tsx` normalises it to BODY.height and splits its five nodes
+  `helmet/HelmetGLB.tsx` normalises it to `HEIGHT` and splits its five nodes
   (Back_low, Middle_low, Bottom_low, Front_low, Glas_low) into <Part/>s; the single
   shared material is cloned and its emissiveIntensity drives the eye glow.
-- **Suit model** (2026-10): `public/models/iron-man-suit.glb` is "Iron Man" by Grant
-  Riley (Sketchfab, **CC-BY-NC-4.0 — non-commercial only, attribution REQUIRED**; credit
-  sits bottom-right of /armor). Optimised from 12 MB → 3.6 MB (2048 WebP, meshopt). It
-  ships as three arbitrary 65k-vertex chunks, so `armor/SuitGLB.tsx` recovers the
-  ~670 armor plates at load (weld by position → union-find on triangles), assigns each
-  a scroll window / fly-in vector / spin by body region (legs → torso → arms shoulder-
-  to-hand → helmet), writes them as vertex attributes (aCenter, aOffset, aAxis, aWin)
-  and a vertex-shader patch (onBeforeCompile) animates every plate from one `uP`
-  uniform — 3 draw calls, no per-plate JS. Emissive (eyes + reactor) ignites at 0.78.
-- `/armor` — **Project Aegis** (2026-10): standalone scroll-driven 3D **full-suit**
-  assembly (the Mark III helmet model is used only in the Origin Story now).
-  `components/armor/`: `timeline.ts` (SCENES legs/torso/arms/helmet/online + Catmull-
-  Rom camera keys that follow the build upward, close on the helmet at ~0.66–0.8, then
-  pull back to a full-body front shot; BODY = 2.04 tall × 0.94 wide), `ArmorScene.tsx`
-  (damped progress, hemisphere + key/fill/rim lights, lightformers, particles; bloom
-  threshold 1.5 so only emissives glow — reflected highlights on the gold faceplate
-  used to bloom white; the suit's KHR specular is tamed to 0.55), `ArmorExperience.tsx`
-  (900vh pinned track, ScrollTrigger → `--p`, CSS-only captions). `Part.tsx` /
-  `HelmetGLB.tsx` remain for the Origin Story helmet.
+- **The Iron Man suit page (`/armor`, "Project Aegis") was removed 2026-12-26** (user decision:
+  a downloaded, non-commercial model that drew visitors away from the projects). Don't bring it
+  back. `app/armor/page.tsx` only sends old links home. The helmet and the reactor stay.
 - `reactor3d/` — the WebGL hero. `HeroCanvas.tsx`: client-only `<Canvas>` (mounts
   post-hydration; camera z **9.2**, reactor group offset **y 0.35** — sized/placed so
   the assembled reactor clears the sticky navbar), lights + framed
@@ -163,7 +146,7 @@ content is REAL, sourced from naramcharan.me.
   was REMOVED at the user's request (2026-11) — don't re-add it. Reduced motion: one
   static frame, floor still.
 - `About.tsx` — origin story + education GPAs + cert timeline. Row 1: story paragraphs
-  beside `OriginHelmet` (→ `armor/OriginHelmetCanvas`, next/dynamic): the Mark III helmet
+  beside `OriginHelmet` (→ `helmet/OriginHelmetCanvas`, next/dynamic): the Mark III helmet
   assembles on scroll — its own figure is the ScrollTrigger (bottom 92% → center 45%: starts only once fully in view), so
   it works beside the story (desktop) or above it (phone); renders only while on screen
   (IntersectionObserver → frameloop); reduced motion = assembled. Row 2: education +
@@ -178,12 +161,15 @@ section, so don't reuse one section's move in another:
   alternate sides inside a tick dial (one arc per project, gold = `demo`); on scroll the dial
   lands on the 3D reactor's rim and hands over, then the name assembles from loose letters.
 - **Headings** (`SectionHeading`): tick ruler whose playhead follows the scroll; letters rise.
-- **Projects** (`printCard`): a scan line prints the card, metric counts up, and each preview
-  clears in its own order (`CLEAR` in Projects.tsx). Hover rings through the preview cells.
-- **Skills** (`bringOnline`): icon draws itself, chips are thrown out of it into place.
+- **Projects** (`printCard` + the holotable, see "3D stages"): a scan line prints the card and the
+  metric counts up while the swarm beside it rebuilds into that project's data.
+- **Skills** (`bringOnline` + `skills3d/`): the emblem locks together and lights, and the chips are
+  thrown out of it into place. The flat icon that draws itself is the no-GPU fallback.
 - **About** (`tellStory`): words light up with the scroll; a light runs down the certificates.
-- **How I Think** (`grow`): tree grows, then a signal loops and lights models with projects.
-- **Contact** (`powerOn`): terminal powers on and types; `DotGrid interactive` rings on press.
+- **How I Think** (`grow` + `tree3d/`): the conduit locks together and ignites from the root, then a
+  pulse loops and lights the models that have projects.
+- **Contact** (`powerOn` + `contact3d/`): the reactor lights, its beam draws the terminal upward,
+  then it types; `DotGrid interactive` rings on press and Copy email sends a pulse up the beam.
 
 Rules: `useMotion(ref, fn)` with `fn` at module level. Markup is always the final state; only
 the script hides things (`data-await`), and only below the fold. Entrances hand elements back
@@ -192,12 +178,79 @@ to CSS when done; loops run only on screen; reduced motion skips all of it. `m.s
 Slide-ins from the right must stay within the 20px gutter or phones get sideways scroll.
 `#contact` must stay a direct child of `<main>` (dialogs set `inert` on it).
 
+## 3D stages (2026-12-25, user request: "make visuals look better with 3d integration … swarm it")
+Every reading section now has one 3D piece of its own; the hero was left alone.
+- **Projects: the holotable** (`components/holo/`). One canvas is sticky behind the list (right half
+  only from `lg`). A single instanced swarm of 10,368 chamfered blocks rebuilds itself into each project's
+  REAL data: RSNA = a chest X-ray in relief, Walmart = 45 stores x 143 weeks (gold = the 23
+  forecast weeks), churn = 5,366 customers by tenure (gold = left), Transformer = its 4x4 causal
+  masks (structure only, and the caption says so), scraper = 980 books (height = price, gold =
+  five stars). Drag turns it, pointing at a block reads it out.
+  - `public/projects/holo.json` is packed by `scripts/build-holo-data.py` (run by hand; sources in
+    `public/projects/SOURCES.md`). `lib/holo.ts` turns it into five shapes of position + size per
+    block; `swarm.ts` holds the flight and the lighting in one shader; `Platform.tsx` is the ring.
+    Never swap in made-up data: the captions (`stage` in `lib/content.ts`) quote its counts and a
+    test compares the two.
+  - The page owns the layout: each project has a `[data-holo]` slot (beside the card from `lg`,
+    above it on phones) and the camera shifts so the shape stands in it. Slots also take the
+    pointer, because the canvas lies behind the text.
+  - The sticky stage sits in an absolute wrapper. With a negative margin instead, it stays stuck
+    past the section's end and Skills cuts through it.
+  - `data-stage="off"` (no GPU, or the data failed to load) hides the slots.
+- **Skills: four machined emblems** (`components/skills3d/`): a CNN pyramid (6x6 to 2x2 cells), a
+  decision tree that lights one path, a drum stack, a terminal plate. One hidden WebGL canvas, one
+  emblem in size, draws each in turn and copies it into the 2D canvas inside its card, so they
+  scroll and tilt with the card. `kit.ts` has the shared metals and lathe parts.
+- **How I Think: the conduit** (`components/tree3d/`): a vessel holding the root label, a splitter at
+  the question and two gas tubes into the branch boxes. It measures the DOM (`data-root`,
+  `data-hub`, the branch heads) and fits itself, so change the layout in `MLTree.tsx`, not in 3D.
+  `signal.ts` is the shared state: the anime.js timeline in `MLTree.tsx` drives build, light and
+  pulse. The SVG lines are the fallback until it has drawn. Its metals come from
+  `reactor3d/parts.tsx`, so changing those changes both.
+- **Contact: the projector** (`components/contact3d/`): the hero's reactor lying face up in a cradle,
+  beaming the terminal. It reuses `reactor3d/`, so a change to the hero reactor shows here too.
+- Shared: `three/useStage.ts` (mount one screen early, draw only on screen, and not at all without
+  a real GPU) and `three/WatchFrameRate.tsx` (lower the sharpness only when the GPU really can't
+  keep up). Playwright runs without a GPU, so the browser tests cover the fallbacks: check the 3D
+  itself in a browser that has one.
+- **Speed rules (2026-12-26, the user said the site lagged; the causes were measured).**
+  - three.js compiles a shader the first time it draws it, and the GPU finishes it only then; the
+    page froze for 0.9 to 2.3 s a section. So every canvas ends with `<Warm composer={ref}
+    onWarm={...}>` from `three/Warm.tsx`, with its `<Environment>` inside, and stays on
+    `frameloop="never"` with the flat version showing until `onWarm`. Warm compiles in the
+    background, then draws each kind of part once, unseen. Contact does that last step itself
+    (`contact3d/firstDraws.ts`), because of its mirror.
+  - Stages get ready one at a time, the nearest first (`three/turns.ts`), and for the first 2.5 s
+    `useStage` keeps the page for the hero. Two at once hold each other and the page up.
+  - Judge a first visit on the **production build** and with shaders the machine has never seen (add
+    something unique to every shader source): macOS keeps compiled shaders, so a second load always
+    looks fine, and dev checks every shader, so it always looks bad.
+  - The user's MacBook Air has no fan, so a frame should cost about a third of its 16.7 ms, not two.
+    What worked: a canvas only as big as its scene, dpr 1.75 (looks the same as 2; 1.5 is softer),
+    shadows redrawn only when something moves, no more segments than the size on screen shows,
+    parts that share a material joined (`contact3d/weld.ts`), `three/skipDarkLights.ts` for lit metal
+    (same picture), and `three/Pace.tsx`, which draws every second frame while a scene only drifts.
+    Pass the same `pace` to `WatchFrameRate`, or the skipped frames read as a slow GPU.
+  - Animations off screen still cost: `PauseOffScreen` rests the endless ones of every section that
+    is out of view. When measuring with vsync off, keep one small element moving, or the browser's
+    idle wait after a frame counts as cost.
+  - The About helmet falls back to a still of itself (`public/models/mark3-helmet.webp`, same CC BY
+    credit) without a GPU.
+  - 3D code loads through `dynamic(() => import(...).catch(...))`, so a failed download leaves the
+    flat version instead of an empty space.
+- A canvas with NEUTRAL tone mapping renders `#05080f` darker than the page. Use
+  `args={[0.0156, 0.0165, 0.0189]}` for the background or its edges show.
+- `lib/useHashLanding.ts` keeps links like /#projects on their section while the hero grows after
+  load. The phone menu must not animate `height`: framer-motion then calls `scrollTo` and cancels
+  the scroll to the tapped section (the menu was dead on the live site because of it).
+- If a CSS edit doesn't show in dev, save the file again: Turbopack sometimes misses a write.
+
 ## Copy rules from the simulated visitor review (2026-12)
 - Headline metrics lead with the number experts trust: precision next to recall, F1 over
   accuracy. Every project has a one-line `limit` on its card; reviewers rated the honesty
   about mistakes above everything else, so don't hide it.
-- The RSNA demo scales to zero (29s cold start, measured). The note beside Live Demo says
-  so; remove it only if the container is kept warm.
+- The RSNA demo scales to zero (29s and 39s cold starts, measured). `demoWait` in `lib/content.ts`
+  says so beside every link to it; remove it only if the container is kept warm.
 - Credit AI plainly: footer says "Designed & directed by … · Built with Claude Code", and the
   RSNA brief has a BUILD SPLIT row. Keep both true.
 - Availability lives in `profile.openTo` (part-time, any start, remote or local: confirmed by
@@ -205,10 +258,10 @@ Slide-ins from the right must stay within the 20px gutter or phones get sideways
 
 ## Search and rights (2026-12-19, user request: be found, can't be copied)
 - `lib/seo.ts` holds the title, description and the homepage's ProfilePage/Person JSON-LD
-  (rendered by `app/page.tsx`, not the layout, so /armor and 404 don't claim to be the profile).
+  (rendered by `app/page.tsx`, not the layout, so the 404 page doesn't claim to be the profile).
   The title targets real searches (name, "AI & Machine Learning Engineer Portfolio"); don't
   chase "best portfolio", which no personal site can rank for.
-- A page that sets `openGraph` loses the inherited share image: give it `images` (see /armor).
+- A page that sets `openGraph` loses the inherited share image: give it `images`.
 - `robots.ts` blocks AI-training crawlers only; search engines and AI search tools stay allowed.
 - `LICENSE` is all rights reserved (third-party fonts/models keep theirs). Footer carries the
   © line. Don't add right-click or copy blocking: it stops no one and hurts visitors.
