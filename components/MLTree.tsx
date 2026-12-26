@@ -6,7 +6,9 @@ import { createTimeline, stagger, type Timeline } from "animejs";
 import { ML_TREE, type TreeModel } from "@/lib/mlTree";
 import { projects } from "@/lib/content";
 import { EASE } from "@/lib/motion";
+import { ignite, pictureIn } from "@/lib/pictures";
 import { useMotion, type Motion } from "@/lib/useMotion";
+import { useStage } from "./three/useStage";
 import ConduitStage from "./tree3d/ConduitStage";
 import { conduit, markDrawn, PATH, restConduit, whenDrawn } from "./tree3d/signal";
 
@@ -44,7 +46,7 @@ const passes = (at: number) => SEND + at * TRAVEL;
  * reaches that has a project behind it.
  *
  * `conduit` is the 3D machine (components/tree3d). The SVG lines run the same
- * score for visitors without WebGL.
+ * score for visitors without WebGL, and on a phone its picture does.
  */
 function grow(m: Motion) {
   const { root } = m;
@@ -62,7 +64,9 @@ function grow(m: Motion) {
         .add(m.all("[data-question]"), { opacity: [0, 1], y: [8, 0], duration: 900 }, 1250)
         .add(lines, { draw: ["0 0", "0 1"], duration: 700, ease: "inOutQuad", delay: stagger(200, { start: 0 }) }, LOCKED);
     });
-    // If three.js is still loading, the line drawing stands in and the machine builds over it.
+    const photo = pictureIn(root.querySelector("[data-machine]"));
+    if (photo) ignite(m, photo, "down");
+    // If three.js is still loading, the words are there first and the machine builds around them.
     Object.assign(conduit, { build: 0, lit: 0 });
     m.cleanup(
       whenDrawn(() => {
@@ -313,7 +317,12 @@ export default function MLTree() {
   const wrapRef = useRef<HTMLDivElement>(null);
   useMotion(wrapRef, grow);
   const [openModels, setOpenModels] = useState<Set<string>>(new Set());
+  const machine = useRef<HTMLDivElement>(null);
+  const { mounted, visible, coming } = useStage(machine);
   const [drawn, setDrawn] = useState(false); // the 3D conduit is on screen
+  const [failed, setFailed] = useState(false);
+  const onFail = useCallback(() => setFailed(true), []);
+  const bare = drawn || (coming && !failed); // no line drawing: the machine is here, or will build itself
   const onDrawn = useCallback(() => {
     setDrawn(true);
     markDrawn(true);
@@ -367,14 +376,14 @@ export default function MLTree() {
         {/* Root and conduit enter together. The page lays out the root plate
             ([data-root]), the splitter ([data-hub]) and the branch heads; the 3D
             machine measures them and builds itself to fit. What is drawn here
-            is the fallback: it shows until the machine does. */}
+            is the fallback without it. */}
         <div data-top className="relative z-10 pt-3.5">
-          <ConduitStage drawn={drawn} onDrawn={onDrawn} />
+          <ConduitStage host={machine} mounted={mounted} visible={visible} drawn={drawn} onDrawn={onDrawn} onFail={onFail} />
 
           <div
             data-root
             className={`ml-tree-root relative mx-auto flex h-16 w-[212px] flex-col items-center justify-center rounded-lg border text-center transition-colors duration-500 sm:h-[78px] sm:w-[300px] ${
-              drawn ? "border-transparent" : "border-cyan/60 bg-cyan/10"
+              bare ? "border-transparent" : "border-cyan/60 bg-cyan/10"
             }`}
           >
             <span data-root-text className="mono text-[9px] leading-none tracking-[0.3em] text-cyan sm:text-[10px]">ROOT</span>
@@ -388,7 +397,7 @@ export default function MLTree() {
               a single spine, and the fork only appears once there really are two
               columns to fork into. */}
           <div className="relative h-48 lg:h-60">
-            <div aria-hidden className={`transition-[opacity,visibility] duration-500 ${drawn ? "invisible opacity-0" : ""}`}>
+            <div aria-hidden className={`transition-[opacity,visibility] duration-500 ${bare ? "invisible opacity-0" : ""}`}>
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full lg:hidden">
                 <path className="ml-trunk-line" d="M50 0 V100" fill="none" stroke="var(--color-cyan)" strokeWidth="1.5" opacity="0.65" vectorEffect="non-scaling-stroke" />
                 <path className="ml-signal" d="M50 0 V100" vectorEffect="non-scaling-stroke" />
@@ -406,7 +415,7 @@ export default function MLTree() {
             <span
               aria-hidden
               data-hub
-              className={`absolute inset-x-0 top-[52px] mx-auto size-[68px] transition-opacity duration-500 lg:top-[76px] lg:size-[104px] ${drawn ? "opacity-0" : ""}`}
+              className={`absolute inset-x-0 top-[52px] mx-auto size-[68px] transition-opacity duration-500 lg:top-[76px] lg:size-[104px] ${bare ? "opacity-0" : ""}`}
             >
               <svg viewBox="0 0 100 100" fill="none" stroke="var(--color-cyan)" strokeLinejoin="round">
                 <circle cx="50" cy="50" r="48" fill="var(--color-bg)" strokeWidth="2" strokeOpacity="0.7" />

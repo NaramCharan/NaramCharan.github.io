@@ -16,12 +16,13 @@ const LAYERS = [
  * The hero's reactor on a phone: the 3D one photographed in four layers, which
  * fly in, lock together and light up over the same stretch of the scroll. Only
  * transforms and opacity change, so the phone just moves four pictures. `--p`
- * comes from IntroDashboard. The numbers match reactor3d/Reactor3D.tsx.
+ * comes from IntroDashboard. The numbers match reactor3d/Reactor3D.tsx, so
+ * with `everywhere` it can also stand in for that one on a larger screen.
  */
-export default function PhoneReactor() {
+export default function PhoneReactor({ everywhere }: { everywhere: boolean }) {
   return (
     <div
-      className="absolute top-[45%] left-1/2 hidden aspect-square w-[78.7svh] will-change-transform [--rise:14.1svh] [--shrink:0.42] sm:[--rise:11.3svh] sm:[--shrink:0.26] stills:block"
+      className={`absolute top-[45%] left-1/2 aspect-square w-[78.7svh] will-change-transform [--rise:14.1svh] [--shrink:0.42] sm:[--rise:11.3svh] sm:[--shrink:0.26] ${everywhere ? "" : "hidden stills:block"}`}
       style={{ ...during(0.8, 0.96), transform: "translate(-50%, calc(-50% - var(--e) * var(--rise))) scale(calc(1 - var(--e) * var(--shrink)))" } as CSSProperties}
     >
       {LAYERS.map(({ name, from, to, x, y, turn, size }) => (

@@ -3,9 +3,18 @@
 import { useRef } from "react";
 import { createTimeline, stagger } from "animejs";
 import { profile, education, certifications } from "@/lib/content";
+import { lockTogether, pictureIn } from "@/lib/pictures";
 import { useMotion, type Motion } from "@/lib/useMotion";
 import SectionHeading from "./SectionHeading";
 import OriginHelmet from "./OriginHelmet";
+
+/** The helmet's picture, cut along its seams: brow, both cheeks, jaw. */
+const PLATES = [
+  { clip: "polygon(0 0, 100% 0, 100% 46%, 50% 49%, 0 46%)", x: 0, y: -26, turn: -8 },
+  { clip: "polygon(0 45.7%, 50.2% 48.7%, 50.2% 74.2%, 0 70.2%)", x: -30, y: 2, turn: -22 },
+  { clip: "polygon(100% 45.7%, 49.8% 48.7%, 49.8% 74.2%, 100% 70.2%)", x: 30, y: 2, turn: 22 },
+  { clip: "polygon(0 69.8%, 50% 73.8%, 100% 69.8%, 100% 100%, 0 100%)", x: 0, y: 18, turn: 7 },
+];
 
 /**
  * The story lights up word by word at reading pace as you scroll, the way the
@@ -46,6 +55,11 @@ function tellStory(m: Motion) {
   // Fully lit as soon as the last line is on screen, so nobody reads ahead of it.
   m.scrub(story, { start: "top 95%", end: "bottom 88%" }, (p) => telling.seek(p * telling.duration));
   m.scrub(certs, { start: "top 88%", end: "bottom 78%" }, (p) => run.seek(p * run.duration));
+
+  // On a phone the helmet is a picture, whose plates close over each other.
+  const helmet = m.root.querySelector("[data-helmet]");
+  const photo = pictureIn(helmet);
+  if (photo) m.onEnter(helmet, () => lockTogether(m, photo, PLATES), 0.45);
 
   m.onEnter(panel, () => {
     m.count(panel.querySelector<HTMLElement>("[data-count]"), { delay: 350, duration: 1800 });

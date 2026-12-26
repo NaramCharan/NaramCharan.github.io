@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { animate, stagger } from "animejs";
 import { contact, education, profile } from "@/lib/content";
+import { ignite, pictureIn } from "@/lib/pictures";
 import { useMotion, type Motion } from "@/lib/useMotion";
 import HoloStage from "./contact3d/HoloStage";
 import { BEAM_ARRIVES } from "./contact3d/show";
@@ -67,6 +68,11 @@ function powerOn(m: Motion) {
     },
     0.6,
   );
+
+  // On a phone the projector is a picture: its light climbs from the reactor to the panel.
+  const beam = root.querySelector("[data-beam]");
+  const photo = pictureIn(beam);
+  if (photo) m.onEnter(beam, () => ignite(m, photo, "up"), 0.5);
 
   m.whileVisible(terminal, () => [
     animate(m.all("[data-cursor]"), { opacity: [1, 1, 0, 0], duration: 1100, ease: "steps(1)", loop: true }),

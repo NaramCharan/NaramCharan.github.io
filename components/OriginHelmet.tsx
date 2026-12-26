@@ -30,7 +30,7 @@ export default function OriginHelmet() {
   }, []);
 
   return (
-    <figure ref={box} aria-hidden className="relative mx-auto h-[300px] w-full max-w-[360px] sm:h-[380px] lg:h-[440px] lg:max-w-none">
+    <figure ref={box} aria-hidden data-helmet className="relative mx-auto h-[300px] w-full max-w-[360px] sm:h-[380px] lg:h-[440px] lg:max-w-none">
       {/* cool halo behind, warm bounce under the chin */}
       <div className="absolute inset-[6%] rounded-full bg-[radial-gradient(closest-side,rgba(34,211,238,0.14),transparent)]" />
       <div className="absolute inset-x-[20%] bottom-[4%] h-[24%] rounded-full bg-[radial-gradient(closest-side,rgba(255,120,60,0.14),transparent)]" />

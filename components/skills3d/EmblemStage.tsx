@@ -135,12 +135,14 @@ function Emblems({
   reduced,
   composerRef,
   warm,
+  onFail,
   children,
 }: {
   grid: HTMLElement;
   reduced: boolean;
   composerRef: RefObject<EffectComposer | null>;
   warm: boolean;
+  onFail: () => void;
   /** What needs all four emblems in the scene. */
   children: ReactNode;
 }) {
@@ -197,6 +199,7 @@ function Emblems({
     const onLost = () => {
       lost.current = true;
       views.current.forEach(retire);
+      onFail();
     };
     gl.domElement.addEventListener("webglcontextlost", onLost, { signal });
     invalidate();
@@ -206,7 +209,7 @@ function Emblems({
       views.current.forEach(retire);
       views.current = [];
     };
-  }, [gl, grid, slots, invalidate]);
+  }, [gl, grid, slots, invalidate, onFail]);
 
   /* ── light and glass ── */
   useEffect(() => {
@@ -246,8 +249,6 @@ function Emblems({
         return;
       }
       const waiting = v.panel.hasAttribute("data-await");
-      // A card that was already on screen isn't taken apart: only its light strikes.
-      if (!waiting && !v.drawn && slot.age === 0) slot.age = LIT - 0.1;
       if (!v.onScreen) return;
       if (!waiting) slot.age += dt;
       const r = v.canvas.getBoundingClientRect();
@@ -336,10 +337,13 @@ export default function EmblemStage({
   gridRef,
   visible,
   reduced,
+  onFail,
 }: {
   gridRef: RefObject<HTMLElement | null>;
   visible: boolean;
   reduced: boolean;
+  /** Brings the flat icons back. */
+  onFail: () => void;
 }) {
   const composer = useRef<EffectComposer>(null);
   const [warm, setWarm] = useState(false);
@@ -384,7 +388,7 @@ export default function EmblemStage({
         </directionalLight>
         <directionalLight position={[5, -1.5, 3]} intensity={0.8} color="#58c7de" />
         <directionalLight position={[-2, -5, -5]} intensity={1.2} color="#3fa6bd" />
-        <Emblems grid={host.grid} reduced={reduced} composerRef={composer} warm={warm}>
+        <Emblems grid={host.grid} reduced={reduced} composerRef={composer} warm={warm} onFail={onFail}>
           <Studio composer={composer} onWarm={() => setWarm(true)} />
         </Emblems>
       </Canvas>

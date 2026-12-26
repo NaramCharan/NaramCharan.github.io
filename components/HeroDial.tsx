@@ -5,7 +5,8 @@ import { projects } from "@/lib/content";
  * and one outer arc per project (gold = deployed). It closes into the arc
  * reactor as the visitor scrolls.
  *
- * Markup only. IntroDashboard animates the `hd-*` classes. Coordinates are
+ * Markup only. globals.css fills it with ticks from the first paint on and turns
+ * the hand; IntroDashboard winds it down with the scroll. Coordinates are
  * rounded so server and client agree.
  *
  * It turns with the scroll, so it has a layer of its own that is only moved,
@@ -36,10 +37,12 @@ export default function HeroDial() {
     <div aria-hidden className="hd-frame pointer-events-none absolute inset-0 flex items-center justify-center">
       <svg viewBox="-200 -200 400 400" className="hd-dial will-change-transform size-[clamp(620px,80vh,700px)] shrink-0 overflow-visible">
         <g fill="none" strokeLinecap="round">
-          {arcs.map((a) => (
+          {arcs.map((a, i) => (
             <path
               key={a.id}
               className="hd-arc"
+              pathLength={1}
+              style={{ "--i": i } as React.CSSProperties}
               d={a.d}
               stroke={a.live ? "var(--color-gold)" : "var(--color-cyan)"}
               strokeWidth={a.live ? 2.4 : 1.6}
@@ -49,7 +52,7 @@ export default function HeroDial() {
         </g>
         <g stroke="var(--color-cyan)" strokeWidth="0.8">
           {Array.from({ length: TICKS }, (_, i) => (
-            <g key={i} transform={`rotate(${i * STEP})`} strokeOpacity={i % 10 === 0 ? 0.7 : 0.32}>
+            <g key={i} transform={`rotate(${i * STEP})`} style={{ "--i": i } as React.CSSProperties} strokeOpacity={i % 10 === 0 ? 0.7 : 0.32}>
               <line className="hd-tick" y1="-182" y2={i % 10 === 0 ? "-171" : "-176"} />
             </g>
           ))}

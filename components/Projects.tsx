@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { stagger } from "animejs";
 import { demoWait, projects, type Project } from "@/lib/content";
-import type { Motion } from "@/lib/useMotion";
+import { pictureIn, swarm } from "@/lib/pictures";
+import { useMotion, type Motion } from "@/lib/useMotion";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import SectionHeading from "./SectionHeading";
 import ProjectHologram from "./ProjectHologram";
@@ -165,18 +166,26 @@ function ProjectCard({ p, onBrief }: { p: Project; onBrief: (p: Project) => void
 /** Under the first two shapes. The X-ray has no readouts: a single point of it says nothing. */
 const HINTS = ["Drag to turn it.", "Drag to turn it, or pick out a single block."];
 
+/** On a phone the shape is a picture, built from its own blocks as it comes up. */
+function buildPicture(m: Motion) {
+  const photo = pictureIn(m.root);
+  if (photo) m.onEnter(m.root, () => swarm(m, photo), 0.35);
+}
+
 /** On a phone: a picture until its button is pressed, then the 3D shape, once it is ready. */
 type Shown = "picture" | "loading" | "live";
 
 /**
  * One project: its card, and the slot its 3D shape stands in. The slot holds a
- * picture of the shape, which shows wherever the 3D doesn't (yet).
+ * picture of the shape for phones and for reduced motion. Where the shape will
+ * build itself the slot only shows the platform powering up (`awaiting`).
  */
 function ProjectRow({
   p,
   hint,
   shown,
   picture,
+  awaiting,
   onAsk,
   onBrief,
 }: {
@@ -184,14 +193,18 @@ function ProjectRow({
   hint?: string;
   shown: Shown;
   picture: boolean;
+  awaiting: boolean;
   onAsk?: () => void;
   onBrief: (p: Project) => void;
 }) {
+  const slot = useRef<HTMLDivElement>(null);
+  useMotion(slot, buildPicture);
   return (
     <div className="holo-row flex flex-col pb-14 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:pb-0">
       <figure className="holo-figure relative order-first lg:order-last lg:pt-[calc(100dvh-15.5rem)]">
-        <div aria-hidden data-holo={p.id} data-shown={shown} className="holo-slot relative h-(--slot-height) lg:absolute lg:inset-0 lg:h-auto">
+        <div ref={slot} aria-hidden data-holo={p.id} data-shown={shown} className="holo-slot relative h-(--slot-height) lg:absolute lg:inset-0 lg:h-auto">
           {picture && <Still name={`project-${p.id}`} className="holo-still" />}
+          {awaiting && <div className="holo-wait"><span /></div>}
         </div>
         {/* On wide screens the caption waits at the foot of the screen while its project passes. */}
         <figcaption data-holo-caption className="pointer-events-none select-none pb-6 pt-1 lg:sticky lg:top-[calc(100dvh-7.75rem)] lg:pb-4 lg:pl-6 lg:pt-0">
@@ -228,12 +241,12 @@ export default function Projects() {
   const asked = stills ? pressed : null; // on a phone: the one shape that is live
   const [live, setLive] = useState(false);
   const [covered, setCovered] = useState(false);
-  const { mounted, visible, unsupported } = useStage(track, asked !== null);
+  const { mounted, visible, unsupported, coming } = useStage(track, asked !== null);
   const [failed, setFailed] = useState(false);
   const onFail = useCallback(() => setFailed(true), []);
   const onLive = useCallback(() => {
     setLive(true);
-    setTimeout(() => setCovered(true), 700); // the pictures have faded out; the ones further down are never fetched
+    setTimeout(() => setCovered(true), 700); // what stood in the slots has faded out
   }, []);
   const broken = unsupported || failed;
   const flat = broken && asked === null; // cards only: they say everything without the stage. A phone keeps its pictures.
@@ -248,7 +261,7 @@ export default function Projects() {
       <div className="relative z-10 mx-auto max-w-6xl px-5 pt-16 sm:px-6 sm:pt-24">
         <SectionHeading index="01" title="Selected Projects" subtitle={`Medical imaging, forecasting, and the pipelines behind them.${flat ? "" : " Each one stands with its real data, built block by block."}`} />
         {ordered.map((p, i) => (
-          <ProjectRow key={p.id} p={p} hint={HINTS[i]} shown={shown(i)} picture={stills || !covered} onAsk={broken ? undefined : () => setPressed(i)} onBrief={setActive} />
+          <ProjectRow key={p.id} p={p} hint={HINTS[i]} shown={shown(i)} picture={stills || (!coming && !covered)} awaiting={coming && !stills && !covered && !broken} onAsk={broken ? undefined : () => setPressed(i)} onBrief={setActive} />
         ))}
       </div>
       <div ref={tip} aria-hidden className="holo-tip" />

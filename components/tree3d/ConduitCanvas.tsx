@@ -74,6 +74,8 @@ export default function ConduitCanvas({
   running: boolean;
   still: boolean;
   onDrawn: () => void;
+  /** For the stand-in in ConduitStage, when this file can't be fetched. */
+  onFail: () => void;
 }) {
   const [touch] = useState(isTouch);
   const sharpness = useSharpness(touch ? 1.5 : 1.75);
