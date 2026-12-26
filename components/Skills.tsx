@@ -7,6 +7,7 @@ import { skillSystems, type SkillSystem } from "@/lib/content";
 import type { Motion } from "@/lib/useMotion";
 import { usePrefersReducedMotion } from "@/lib/useReducedMotion";
 import { useStage } from "./three/useStage";
+import Still from "./Still";
 import HudPanel from "./HudPanel";
 import SectionHeading from "./SectionHeading";
 import { SystemIcon } from "./SystemIcons";
@@ -68,8 +69,9 @@ function bringOnline(m: Motion) {
 
 /**
  * The canvas is filled by skills3d/EmblemStage, which then sets `data-live`
- * here. Until that happens, and without WebGL, the flat icon shows. The canvas
- * is larger than the emblem to leave room for its glow and for flying parts.
+ * here. Until that happens, and without WebGL, the flat icon shows; a phone
+ * shows a picture of the finished emblem. The canvas is larger than the emblem
+ * to leave room for its glow and for flying parts.
  */
 function SystemEmblem({ icon }: { icon: SkillSystem["icon"] }) {
   return (
@@ -78,7 +80,7 @@ function SystemEmblem({ icon }: { icon: SkillSystem["icon"] }) {
       aria-hidden
       className="group/emblem relative h-28 w-28 self-center @md:row-span-2 @md:h-40 @md:w-40 @md:self-start"
     >
-      <div className="absolute inset-[8%] transition-[opacity,visibility] duration-300 group-data-[live]/emblem:invisible group-data-[live]/emblem:opacity-0">
+      <div className="absolute inset-[8%] transition-[opacity,visibility] duration-300 group-data-[live]/emblem:invisible group-data-[live]/emblem:opacity-0 stills:invisible">
         <svg viewBox="0 0 96 96" className="absolute inset-0 h-full w-full">
           <circle cx="48" cy="48" r="44" fill="none" stroke="#0f1828" strokeWidth="2" />
           <circle
@@ -111,7 +113,8 @@ function SystemEmblem({ icon }: { icon: SkillSystem["icon"] }) {
           <SystemIcon name={icon} className="h-[38%] w-[38%]" />
         </div>
       </div>
-      <canvas className="pointer-events-none absolute -left-[20%] -top-[20%] h-[140%] w-[140%] opacity-0 transition-opacity duration-700 group-data-[live]/emblem:opacity-100" />
+      <canvas className="pointer-events-none absolute -left-[20%] -top-[20%] h-[140%] w-[140%] opacity-0 transition-opacity duration-700 group-data-[live]/emblem:opacity-100 stills:hidden" />
+      <Still name={`emblem-${icon}`} className="pointer-events-none absolute -left-[20%] -top-[20%] hidden h-[140%] w-[140%] max-w-none stills:block" />
     </div>
   );
 }

@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Phones, and tablets held upright: pictures instead of live 3D. The same query as components/three/useStills.ts. */
+@custom-variant stills (@media (pointer: coarse) and (width < 64rem));
+
 /* lib/useMotion.ts hides an element with this until it scrolls in. Only the
    script sets it, so without JavaScript nothing is ever hidden. */
 [data-await] { opacity: 0 !important; }
@@ -430,7 +433,28 @@ svg[data-assembling="true"] .ar-part {
    One full-screen canvas sticks behind the project list; every project has a
    slot beside its card (above it below lg) that its shape stands in.
    Below lg the canvas is a slot high and moves to the one on screen.
+   Until the 3D has drawn, and on a phone until someone asks for it, a picture
+   of the shape stands in the slot, framed as the canvas frames it.
    Without a GPU (`off`) the slots go and the cards stand alone. */
+.holo-still {
+  position: absolute;
+  inset: -1.5rem -1.25rem -2rem;
+  width: calc(100% + 2.5rem);
+  max-width: none;
+  height: calc(100% + 3.5rem);
+  object-fit: contain;
+  pointer-events: none;
+  transition: opacity 0.6s ease-out, visibility 0.6s;
+}
+@media (width >= 64rem) {
+  .holo-still {
+    position: sticky;
+    inset: 4rem auto auto;
+    width: 100%;
+    height: calc(100svh - 13rem);
+  }
+}
+[data-live] .holo-still, [data-shown="live"] .holo-still { opacity: 0; visibility: hidden; }
 .holo-stage { mask-image: linear-gradient(transparent, #000 9%, #000 86%, transparent); }
 @media (width < 64rem) {
   .holo-stage {

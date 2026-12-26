@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { useThree } from "@react-three/fiber";
 import { Effect, KawaseBlurPass, Pass, ToneMappingEffect, type EffectComposer } from "postprocessing";
 import * as THREE from "three";
+import { idle } from "./idle";
 import { calm, takeTurn } from "./turns";
 
 /** Parts of three's PMREMGenerator that have no public way to compile early. */
@@ -33,20 +34,6 @@ function passMaterials(composer: EffectComposer) {
   };
   composer.passes.forEach((pass) => look(pass, pass.renderToScreen, 0));
   return found;
-}
-
-/** Resolves once the GPU has done all it was given, without holding up the page. */
-function idle(gl: THREE.WebGLRenderer) {
-  const context = gl.getContext() as WebGL2RenderingContext;
-  const sync = context.fenceSync(context.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  context.flush();
-  return new Promise<void>((resolve) => {
-    const poll = () => {
-      if (sync && context.getSyncParameter(sync, context.SYNC_STATUS) === context.UNSIGNALED) setTimeout(poll, 4);
-      else resolve();
-    };
-    setTimeout(poll);
-  });
 }
 
 /**

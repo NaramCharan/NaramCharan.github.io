@@ -159,3 +159,40 @@ test('the hero offers the live demo, and old armor links lead home', async ({ pa
   await expect(demo).toHaveAttribute('href', /^https:/);
   await expect(demo).toHaveAccessibleDescription(/wake/);
 });
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('pictures stand in for the 3D, and nothing of it is loaded on the way down', async ({ page }) => {
+    const failed: string[] = [];
+    const scripts: Promise<string>[] = [];
+    page.on('response', response => {
+      if (response.status() >= 400) failed.push(response.url());
+      if (/\.js$/.test(new URL(response.url()).pathname)) scripts.push(response.text().catch(() => ''));
+    });
+    await page.goto('/');
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < height; y += 600) {
+      await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
+      await page.waitForTimeout(120);
+    }
+    for (const name of ['reactor-core', 'project-rsna', 'project-scraper', 'emblem-brain', 'conduit', 'projector']) {
+      const picture = page.locator(`img[src="/stills/${name}.webp"]`);
+      await expect(picture).toBeVisible();
+      await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(300);
+    }
+    expect((await Promise.all(scripts)).filter(code => code.includes('WebGLRenderer'))).toEqual([]);
+    await expect(page.locator('canvas[data-engine]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Turn it in 3D/ })).toHaveCount(5);
+    expect(failed).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('without a GPU the 3D button goes and the pictures stay', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Turn it in 3D: A real chest X-ray' }).click();
+    await expect(page.getByRole('button', { name: /^Turn it in 3D/ })).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.locator('img[src="/stills/project-rsna.webp"]')).toBeVisible();
+    await expect(page.locator('#projects')).not.toHaveAttribute('data-stage', 'off');
+  });
+});

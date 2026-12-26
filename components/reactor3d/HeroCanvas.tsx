@@ -12,7 +12,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Pace from "../three/Pace";
 import Warm from "../three/Warm";
 import { isTouch, movingPace, useSharpness } from "../three/effort";
-import { scrolling } from "../three/scrolling";
+import { rested, scrolling } from "../three/scrolling";
 import { prepareGeometry } from "./parts";
 import Reactor3D from "./Reactor3D";
 
@@ -215,7 +215,9 @@ export default function HeroCanvas({
 
   useEffect(() => {
     let gone = false;
-    prepareGeometry().then(() => !gone && setBuilt(true));
+    prepareGeometry()
+      .then(rested)
+      .then(() => !gone && setBuilt(true));
     return () => void (gone = true);
   }, []);
 
